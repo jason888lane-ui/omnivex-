@@ -7,6 +7,7 @@
 - Portfolio creation and market-data ingestion write tenant-scoped audit events in the same transaction as their data changes.
 - Market-data observations carry source ID/version, symbol, interval, currency, adjustment basis, exchange observation time, OHLCV, and ingestion time.
 - Portfolio positions store long-only quantities, positive average cost, and a currency matching the portfolio base currency. Cash balances are recorded at portfolio creation.
+- Agent recommendation requests record a portfolio snapshot and high-water mark, evaluate concentration/cash/drawdown/turnover through SENTINEL, and append the risk result to the audit trail. Snapshots are sampled on recommendation requests, not continuously.
 - Portfolio valuation uses the latest stored raw daily bar only. Missing raw prices remain unpriced; stale data is explicitly flagged. No FX conversion is performed.
 - Agent recommendations use aligned split-and-dividend-adjusted daily histories from a single consistent source, with at least 252 observations.
 - Duplicate source observations are rejected by a database unique constraint. No market-data update or delete API is exposed.
