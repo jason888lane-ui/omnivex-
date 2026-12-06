@@ -1,5 +1,6 @@
 import pytest
 from datetime import datetime, timezone
+from omnivex.providers.alpaca import ProviderNotConfiguredError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -482,5 +483,28 @@ def test_alpaca_provider_route_fetches_and_persists_data(monkeypatch):
         assert report["stored_observations"] == 1
         assert fake.closed is True
         assert len(client.get("/v1/market-data/SPY").json()["observations"]) == 1
+    finally:
+        clear_overrides()
+
+
+
+def test_alpaca_provider_route_returns_503_when_credentials_are_missing(monkeypatch):
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+
+    def missing_credentials():
+        raise ProviderNotConfiguredError("provider credentials are not configured")
+
+    monkeypatch.setattr(
+        "omnivex.api.AlpacaMarketDataClient.from_env",
+        staticmethod(missing_credentials),
+    )
+    try:
+        response = client.get(
+            "/v1/market-data/providers/alpaca/SPY"
+            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
+        )
+        assert response.status_code == 503
     finally:
         clear_overrides()
