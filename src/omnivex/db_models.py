@@ -51,6 +51,7 @@ class Portfolio(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_portfolio_tenant_id"),
         Index("ix_portfolios_tenant_created", "tenant_id", "created_at"),
+        CheckConstraint("cash_balance >= 0", name="ck_portfolio_cash_nonnegative"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
