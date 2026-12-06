@@ -30,11 +30,13 @@ tenant membership. Do not remove the application-level authentication.
 2. Artifact Registry Docker repository named `omnivex` in the deployment region.
 3. Cloud SQL for PostgreSQL (supported PostgreSQL version, private connectivity
    preferred).
-4. Secret Manager secret `omnivex-database-url`.
-5. Runtime service account, for example `omnivex-runtime@PROJECT_ID.iam.gserviceaccount.com`.
+4. Secret Manager secrets `omnivex-migration-database-url` and
+   `omnivex-runtime-database-url`.
+5. Separate runtime and migration service accounts, for example
+   `omnivex-runtime@PROJECT_ID.iam.gserviceaccount.com` and
+   `omnivex-migrator@PROJECT_ID.iam.gserviceaccount.com`.
 6. Cloud Build service account with permission to build/push images, deploy Cloud
-   Run services/jobs, execute the migration job, and act as the runtime service
-   account.
+   Run services/jobs, execute the migration job, and act as both service accounts.
 7. Firebase project with Authentication and Google sign-in enabled.
 8. Optional GCS audit bucket and bucket retention/versioning configuration.
 
@@ -47,9 +49,18 @@ Toolkit as required by the project.
 Grant the runtime service account:
 
 - `roles/cloudsql.client` on the project.
-- `roles/secretmanager.secretAccessor` on the database URL secret.
+- `roles/secretmanager.secretAccessor` on `omnivex-runtime-database-url`.
 - `roles/storage.objectCreator` on the dedicated audit bucket, only if external
   Merkle anchoring is enabled.
+
+Grant the migration service account:
+
+- `roles/cloudsql.client` on the project.
+- `roles/secretmanager.secretAccessor` on `omnivex-migration-database-url`.
+
+Grant the Cloud Build service account `roles/iam.serviceAccountUser` on both
+service accounts, in addition to its build, Artifact Registry, and Cloud Run
+permissions.
 
 Grant the Cloud Build service account the required Artifact Registry writer,
 Cloud Run admin, Cloud Build, and `roles/iam.serviceAccountUser` permissions.
@@ -58,17 +69,20 @@ default Compute Engine service account as a catch-all administrator.
 
 ## Database secret
 
-Create the database and application role in Cloud SQL. The application role
-must not own tenant tables and must not have permission to bypass row-level
-security. The secret value should be a URL-encoded SQLAlchemy psycopg URL using
-the Cloud SQL Unix socket, for example:
+Create the database and two database roles in Cloud SQL. The migration role
+may apply schema changes. The runtime application role must not own tenant
+tables and must not have permission to bypass row-level security. Store separate
+URL-encoded SQLAlchemy psycopg URLs in the two secrets, using the Cloud SQL Unix
+socket. The runtime URL should use the restricted application role; the migration
+URL should use the migration role. Example format:
 
 ```text
 postgresql+psycopg://APP_USER:URL_ENCODED_PASSWORD@/omnivex?host=/cloudsql/PROJECT_ID:REGION:INSTANCE
 ```
 
-Store this value in Secret Manager as `omnivex-database-url`. Do not put it in
-Cloud Build substitutions, source control, a Docker build argument, or a
+Store the migration-role URL in `omnivex-migration-database-url` and the
+restricted runtime URL in `omnivex-runtime-database-url`. Do not put either URL
+in Cloud Build substitutions, source control, a Docker build argument, or a
 frontend environment variable.
 
 The Cloud Build pipeline builds the image, runs the ordered migration job, and
@@ -93,7 +107,7 @@ Then submit a build from the repository root. Replace the example values:
 
 ```bash
 gcloud builds submit --config cloudbuild.yaml \
-  --substitutions=_REGION=us-central1,_AR_REPO=omnivex,_SERVICE=omnivex-api,_MIGRATION_JOB=omnivex-migrate,_RUNTIME_SERVICE_ACCOUNT=omnivex-runtime@PROJECT_ID.iam.gserviceaccount.com,_INSTANCE_CONNECTION_NAME=PROJECT_ID:us-central1:omnivex-db,_DB_SECRET_NAME=omnivex-database-url,_OIDC_ISSUER=https://securetoken.google.com/FIREBASE_PROJECT_ID,_OIDC_AUDIENCE=FIREBASE_PROJECT_ID,_OIDC_JWKS_URI=https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com
+  --substitutions=_REGION=us-central1,_AR_REPO=omnivex,_SERVICE=omnivex-api,_MIGRATION_JOB=omnivex-migrate,_RUNTIME_SERVICE_ACCOUNT=omnivex-runtime@PROJECT_ID.iam.gserviceaccount.com,_MIGRATION_SERVICE_ACCOUNT=omnivex-migrator@PROJECT_ID.iam.gserviceaccount.com,_INSTANCE_CONNECTION_NAME=PROJECT_ID:us-central1:omnivex-db,_MIGRATION_DB_SECRET_NAME=omnivex-migration-database-url,_RUNTIME_DB_SECRET_NAME=omnivex-runtime-database-url,_OIDC_ISSUER=https://securetoken.google.com/FIREBASE_PROJECT_ID,_OIDC_AUDIENCE=FIREBASE_PROJECT_ID,_OIDC_JWKS_URI=https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com
 ```
 
 The Cloud Build pipeline deploys the API with unauthenticated Cloud Run
