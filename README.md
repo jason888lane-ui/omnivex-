@@ -35,10 +35,10 @@ API docs: http://127.0.0.1:8000/docs
 ## Authentication and tenant context
 Private API routes require RS256 Bearer JWT verification. Configure the Firebase / Google Identity Platform issuer, audience, and JWKS URL using `.env.example`. Tokens must carry a server-issued `omnivex_tenant_id` custom claim. See [identity and tenancy](docs/identity-and-tenancy.md).
 
-Every private route requires an active database membership. Portfolio and audit operations are tenant-scoped. PostgreSQL RLS scripts are under `migrations/`; production isolation is not certified until those policies are deployed and tested using a dedicated non-owner role.
+Every private route requires an active database membership. Portfolio, audit, and market-data operations are tenant-scoped. PostgreSQL RLS scripts are under `migrations/`; production isolation is not certified until those policies are deployed and tested using a dedicated non-owner role.
 
 ## Portfolio persistence foundation
-SQLAlchemy models and tenant-scoped repository functions are available for tenants, memberships, portfolios, portfolio snapshots, and audit events. See [persistence and tenant isolation](docs/persistence-and-tenancy.md).
+SQLAlchemy models and tenant-scoped repository functions are available for tenants, memberships, portfolios, portfolio snapshots, audit events, and immutable market-data bars. See [persistence and tenant isolation](docs/persistence-and-tenancy.md).
 
 Local development defaults to SQLite. Production requires PostgreSQL, deployed schema and RLS policies, a dedicated application role, integration tests, and operational secret management.
 
@@ -52,13 +52,14 @@ Local development defaults to SQLite. Production requires PostgreSQL, deployed s
 - Annualized return and volatility, Sharpe ratio, drawdown, covariance, and correlation.
 - Historical 95% VaR and CVaR/expected shortfall when at least 20 return observations are available.
 - Long-only mean-variance optimizer with covariance symmetry/PSD validation, asset caps, and minimum cash reserve.
-- Provenance-aware OHLCV validation for external market-data adapter payloads, including timestamps, adjustment basis, duplicate detection, and stale-data reporting.
+- Provenance-aware OHLCV validation and tenant-scoped persistent market-data ingestion.
+- Duplicate source observations are rejected; stored market bars are queryable by tenant, symbol, interval, and time range.
 - Friction-aware fixed-allocation backtesting with portfolio drift, scheduled rebalancing, transaction costs, slippage, drawdown, and risk-adjusted statistics.
 - Interactive Three.js allocation console using actual API strategy weights.
 - Automated Python tests and frontend production build in CI.
 
 ## Not yet implemented
-Licensed live market-data adapters, persistent market-price storage, production PostgreSQL deployment and RLS verification, forecasting and walk-forward model validation, broker integrations, CUDA-Q experiments, and production deployment infrastructure. Market-data validation and backtesting consume caller-supplied inputs; they do not fetch provider data or execute trades.
+Licensed live market-data provider adapters, provider authentication and licensing checks, production PostgreSQL deployment and RLS verification, forecasting and walk-forward model validation, broker integrations, CUDA-Q experiments, and production deployment infrastructure. Market-data ingestion accepts validated source payloads but does not connect to a provider itself.
 
 ## Quantitative analytics and optimization
 See [quantitative analytics](docs/quantitative-analytics.md) for formulas, assumptions, and limitations. The optimizer requires independently sourced annualized expected returns and covariance. The backtester requires caller-supplied periodic returns and makes its cash-return assumption explicit. Neither invents market data or forecasts.
