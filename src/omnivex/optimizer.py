@@ -66,6 +66,10 @@ def optimize_mean_variance(
         raise ValueError("asset symbols must be non-empty strings")
     if len({symbol.strip().upper() for symbol in symbols}) != len(symbols):
         raise ValueError("asset symbols must be unique after normalization")
+    if set(covariance) != set(symbols) or any(
+        set(covariance[symbol]) != set(symbols) for symbol in symbols
+    ):
+        raise ValueError("covariance must contain a complete numeric matrix for all assets")
 
     try:
         mu = np.asarray([float(expected_returns[s]) for s in symbols], dtype=float)
