@@ -69,8 +69,8 @@ def build_historical_recommendation(
 
     if not prices:
         raise ValueError("portfolio has no priced positions")
-    if any(len(values) < 60 for values in prices.values()):
-        raise ValueError("at least 60 aligned daily prices are required")
+    if any(len(values) < 252 for values in prices.values()):
+        raise ValueError("at least 252 aligned daily prices are required")
 
     current_analysis = analyze_portfolio(
         prices,
