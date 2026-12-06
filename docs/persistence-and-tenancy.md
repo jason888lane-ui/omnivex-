@@ -8,7 +8,7 @@
 - Market-data observations carry source ID/version, symbol, interval, currency, adjustment basis, exchange observation time, OHLCV, and ingestion time.
 - Portfolio positions store long-only quantities, positive average cost, and a currency matching the portfolio base currency. Cash balances are recorded at portfolio creation.
 - Portfolio valuation uses the latest stored raw daily bar only. Missing raw prices remain unpriced; stale data is explicitly flagged. No FX conversion is performed.
-- Agent recommendations use aligned split-and-dividend-adjusted daily histories from a single consistent source, with at least 60 observations.
+- Agent recommendations use aligned split-and-dividend-adjusted daily histories from a single consistent source, with at least 252 observations.
 - Duplicate source observations are rejected by a database unique constraint. No market-data update or delete API is exposed.
 - SQLite tests exercise tenant separation, membership revocation, market-data ingestion, duplicate rejection, and retrieval.
 - PostgreSQL RLS policy baseline is in `migrations/postgresql_rls.sql`.
