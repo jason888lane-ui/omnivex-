@@ -469,6 +469,7 @@ async function loadPrivatePortfolios(): Promise<void> {
                 sharpe_ratio: number | null;
                 converged: boolean;
               };
+              sentinel: { approved: boolean; violations: string[]; observed_drawdown: number; requested_turnover: number };
             };
           };
           const result = data.recommendation;
@@ -485,11 +486,15 @@ async function loadPrivatePortfolios(): Promise<void> {
           }
           const cash = document.createElement("p");
           cash.textContent = `Cash reserve: ${(result.recommended_cash_weight * 100).toFixed(1)}%`;
+          const sentinel = document.createElement("p");
+          sentinel.textContent = result.sentinel.approved
+            ? `SENTINEL: proposal passed configured risk checks · observed drawdown ${(result.sentinel.observed_drawdown * 100).toFixed(1)}%`
+            : `SENTINEL: proposal blocked · ${result.sentinel.violations.join(", ")}`;
           const audit = document.createElement("small");
           audit.textContent = `Audit record: ${data.audit_event_id}`;
           const disclaimer = document.createElement("p");
           disclaimer.textContent = "Historical research only. No trade or order was submitted.";
-          recommendationPanel.append(title, metrics, weights, cash, audit, disclaimer);
+          recommendationPanel.append(title, metrics, weights, cash, sentinel, audit, disclaimer);
         } catch (error) {
           recommendationPanel.textContent = error instanceof Error ? error.message : "Recommendation failed.";
         } finally {
