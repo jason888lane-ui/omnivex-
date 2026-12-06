@@ -51,28 +51,35 @@ production-grade solver or walk-forward test set.
 
 Authenticated API route: `POST /v1/optimization/mean-variance`.
 
-## Market-data validation and persistence
+## Market-data validation, persistence, and Alpaca adapter
 
-`omnivex.market_data.validate_market_batch` validates externally supplied OHLCV
-bars. It checks symbol and currency formats, timezone-aware timestamps, OHLC ranges,
-finite positive prices, non-negative volume, duplicate bars, consistent intervals,
-source identifiers, and data age.
+`omnivex.market_data.validate_market_batch` validates OHLCV bars, timestamps,
+adjustment basis, source identifiers, duplicate bars, intervals, and data age.
 
 - `POST /v1/market-data/validate` validates a batch without storing it.
-- `POST /v1/market-data/ingest` validates and persists the batch under the verified
-  tenant, and appends an audit event in the same transaction.
+- `POST /v1/market-data/ingest` validates and persists a supplied batch under the
+  verified tenant, and appends an audit event in the same transaction.
 - `GET /v1/market-data/{symbol}` retrieves stored observations for the verified tenant.
+- `GET /v1/market-data/providers/alpaca/{symbol}` fetches historical US-equity bars
+  from Alpaca, validates them, and persists them under the authenticated tenant.
+
+The Alpaca adapter uses the v2 single-symbol historical bars endpoint, API key headers,
+pagination tokens, timeframe, date range, adjustment basis, and selected feed. It defaults
+to IEX and supports the documented raw, split, dividend, and all adjustment options.
+Configure `ALPACA_DATA_API_KEY`, `ALPACA_DATA_API_SECRET`, `ALPACA_DATA_FEED`, and
+`ALPACA_DATA_ADJUSTMENT` in the server environment. The example defaults to IEX.
+SIP and other feeds may require additional provider entitlements. Do not put keys in
+source control or browser code.
+
+The provider adapter is data-only. It does not access account balances, submit orders,
+or enable trading. Operators remain responsible for provider terms, data licensing,
+rate limits, and ensuring the selected feed and adjustment basis suit the intended use.
 
 The database rejects duplicate source observations rather than overwriting historical
 bars. The PostgreSQL migration is `migrations/0002_market_data_bars.sql`; apply it
 after the tenant schema exists, then apply the row-level security baseline in
 `migrations/postgresql_rls.sql`. Use a dedicated non-owner application role without
 BYPASSRLS and verify policies in PostgreSQL integration tests.
-
-This subsystem still does not fetch data, verify provider credentials or licensing,
-or establish the truth of a source's claims. A production adapter must authenticate
-with a licensed provider, record provider request IDs and exchange timestamps, apply
-corporate-action policy, and monitor feed health.
 
 ## Historical backtesting
 
@@ -114,7 +121,7 @@ a particular investor.
 
 ## Next production gates
 
-1. Add licensed, timestamped market-data provider adapters and provider authentication.
+1. Configure and validate the licensed market-data provider credentials and feed entitlement.
 2. Verify PostgreSQL migrations and RLS with a non-owner application role.
 3. Add independent model validation, walk-forward evaluation, and out-of-sample reports.
 4. Benchmark the optimizer and backtester against trusted independent reference implementations.
