@@ -22,6 +22,7 @@ from .db_models import (
     Membership,
     Portfolio,
     PortfolioPosition,
+    PortfolioSnapshot as PortfolioSnapshotRow,
     Tenant,
     new_id,
 )
@@ -700,3 +701,76 @@ def record_agent_recommendation(
     session.add(event)
     session.commit()
     return event.id
+
+
+
+def record_portfolio_snapshot(
+    session: Session,
+    *,
+    tenant_id: str,
+    subject: str,
+    portfolio_id: str,
+    valuation: dict,
+) -> dict:
+    """Persist a tenant-scoped valuation snapshot and rolling high-water mark."""
+    require_active_membership(session, tenant_id, subject)
+    if not valuation.get("valuation_complete") or not valuation.get("data_fresh"):
+        raise ValueError("only complete and fresh portfolio valuations can be snapshotted")
+
+    portfolio = session.scalar(
+        select(Portfolio).where(
+            Portfolio.tenant_id == tenant_id,
+            Portfolio.id == portfolio_id,
+        )
+    )
+    if portfolio is None:
+        raise ValueError("portfolio not found")
+
+    previous_peak = session.scalar(
+        select(PortfolioSnapshotRow.peak_value)
+        .where(
+            PortfolioSnapshotRow.tenant_id == tenant_id,
+            PortfolioSnapshotRow.portfolio_id == portfolio_id,
+        )
+        .order_by(PortfolioSnapshotRow.captured_at.desc())
+        .limit(1)
+    )
+    net_asset_value = Decimal(str(valuation["total_value"]))
+    peak_value = max(
+        net_asset_value,
+        Decimal(previous_peak) if previous_peak is not None else net_asset_value,
+    )
+    holdings = {
+        item["symbol"]: float(item["market_value"])
+        for item in valuation["positions"]
+        if item["market_value"] is not None
+    }
+    snapshot = PortfolioSnapshotRow(
+        tenant_id=tenant_id,
+        portfolio_id=portfolio_id,
+        net_asset_value=net_asset_value,
+        peak_value=peak_value,
+        cash_value=Decimal(str(valuation["cash_balance"])),
+        holdings=holdings,
+    )
+    session.add(snapshot)
+    session.flush()
+    session.add(AuditEvent(
+        tenant_id=tenant_id,
+        actor_subject=subject,
+        action="portfolio.snapshot.recorded",
+        resource_type="portfolio_snapshot",
+        resource_id=snapshot.id,
+        details={
+            "portfolio_id": portfolio_id,
+            "net_asset_value": str(net_asset_value),
+            "peak_value": str(peak_value),
+            "holdings": holdings,
+        },
+    ))
+    session.commit()
+    return {
+        "snapshot_id": snapshot.id,
+        "peak_value": float(peak_value),
+        "net_asset_value": float(net_asset_value),
+    }
