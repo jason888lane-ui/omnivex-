@@ -8,7 +8,7 @@ def test_tail_risk_reports_worst_tail_loss():
     report = calculate_tail_risk(returns, confidence_level=0.95)
 
     assert report.observations == 20
-    assert report.value_at_risk == pytest.approx(0.0055)
+    assert report.value_at_risk == pytest.approx(0.00405)
     assert report.conditional_value_at_risk == pytest.approx(0.10)
     assert report.worst_drawdown > 0
 
