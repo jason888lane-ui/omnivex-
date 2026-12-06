@@ -12,7 +12,7 @@ from math import isfinite
 import re
 from uuid import uuid4
 
-from sqlalchemy import select, text
+from sqlalchemy import select, text, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -145,27 +145,88 @@ def store_market_data_bars(
     source_id: str,
     source_version: str,
     bars: list[dict],
-) -> int:
+    skip_existing: bool = False,
+) -> dict[str, int]:
     """Persist validated source bars and an audit event in one transaction.
 
-    A unique source-observation constraint rejects duplicate ingestion rather than
-    silently overwriting historical observations.
+    Manual ingestion rejects duplicates. Provider synchronization can skip already
+    stored immutable observations, making repeated date-window syncs idempotent.
     """
     require_active_membership(session, tenant_id, subject)
     if not bars:
         raise ValueError("at least one validated market bar is required")
 
-    batch_id = str(uuid4())
-    rows = []
+    # Serialize source ingestion for this tenant on PostgreSQL, then inspect existing keys.
+    session.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
     symbols: set[str] = set()
+    normalized_bars = []
     for bar in bars:
         symbol = str(bar["symbol"]).strip().upper()
         symbols.add(symbol)
-        rows.append(MarketDataBar(
+        normalized_bars.append({**bar, "symbol": symbol})
+
+    existing_keys: set[tuple[str, str, str, str]] = set()
+    if skip_existing:
+        keys = [
+            (
+                bar["symbol"],
+                bar["interval"],
+                bar["timestamp"],
+                bar["adjustment"],
+            )
+            for bar in normalized_bars
+        ]
+        rows = session.execute(
+            select(
+                MarketDataBar.symbol,
+                MarketDataBar.interval,
+                MarketDataBar.observed_at,
+                MarketDataBar.adjustment_basis,
+            ).where(
+                MarketDataBar.tenant_id == tenant_id,
+                MarketDataBar.source_id == source_id,
+                tuple_(
+                    MarketDataBar.symbol,
+                    MarketDataBar.interval,
+                    MarketDataBar.observed_at,
+                    MarketDataBar.adjustment_basis,
+                ).in_(keys),
+            )
+        ).all()
+        for symbol, interval, observed_at, adjustment in rows:
+            if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+                observed_at = observed_at.replace(tzinfo=timezone.utc)
+            existing_keys.add((
+                symbol,
+                interval,
+                observed_at.astimezone(timezone.utc).isoformat(),
+                adjustment,
+            ))
+
+    new_bars = []
+    duplicates_skipped = 0
+    for bar in normalized_bars:
+        observed_at = bar["timestamp"]
+        if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+            raise ValueError("market bar timestamp must be timezone-aware")
+        key = (
+            bar["symbol"],
+            bar["interval"],
+            observed_at.astimezone(timezone.utc).isoformat(),
+            bar["adjustment"],
+        )
+        if skip_existing and key in existing_keys:
+            duplicates_skipped += 1
+            continue
+        new_bars.append(bar)
+
+    batch_id = str(uuid4())
+    rows_to_add = [
+        MarketDataBar(
             tenant_id=tenant_id,
             source_id=source_id,
             source_version=source_version,
-            symbol=symbol,
+            symbol=bar["symbol"],
             interval=bar["interval"],
             currency=bar["currency"],
             adjustment_basis=bar["adjustment"],
@@ -175,19 +236,22 @@ def store_market_data_bars(
             low=Decimal(str(bar["low"])),
             close=Decimal(str(bar["close"])),
             volume=Decimal(str(bar["volume"])),
-        ))
-
-    session.add_all(rows)
+        )
+        for bar in new_bars
+    ]
+    session.add_all(rows_to_add)
     session.add(AuditEvent(
         tenant_id=tenant_id,
         actor_subject=subject,
-        action="market_data.ingested",
+        action="market_data.synced" if skip_existing else "market_data.ingested",
         resource_type="market_data_batch",
         resource_id=batch_id,
         details={
             "source_id": source_id,
             "source_version": source_version,
-            "observations": len(rows),
+            "observations_fetched": len(bars),
+            "observations_inserted": len(rows_to_add),
+            "duplicates_skipped": duplicates_skipped,
             "symbols": sorted(symbols),
         },
     ))
@@ -199,7 +263,10 @@ def store_market_data_bars(
             "one or more market observations already exist for this tenant and source"
         ) from exc
 
-    return len(rows)
+    return {
+        "inserted": len(rows_to_add),
+        "duplicates_skipped": duplicates_skipped,
+    }
 
 
 def list_market_data_bars(
