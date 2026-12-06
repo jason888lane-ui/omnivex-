@@ -373,6 +373,59 @@ async function loadPrivatePortfolios(): Promise<void> {
     saveButton.textContent = "SAVE POSITION";
     positionForm.append(symbolInput, quantityInput, costInput, saveButton);
 
+    const syncButton = document.createElement("button");
+    syncButton.type = "button";
+    syncButton.className = "account-button";
+    syncButton.textContent = "SYNC DAILY US-EQUITY PRICES";
+    syncButton.addEventListener("click", async () => {
+      const token = await getCurrentIdToken();
+      if (!token) {
+        portfolioMessage.textContent = "Sign in before syncing market data.";
+        return;
+      }
+      syncButton.disabled = true;
+      portfolioMessage.textContent = "Syncing stored market prices from Alpaca…";
+      try {
+        const positionsResponse = await fetch(
+          apiUrl(`/v1/portfolios/${encodeURIComponent(portfolio.id)}/positions`),
+          { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }
+        );
+        if (!positionsResponse.ok) throw new Error("Unable to load positions for market-data sync.");
+        const positions = await positionsResponse.json() as PortfolioPositionRecord[];
+        if (positions.length === 0) throw new Error("Add a position before syncing market prices.");
+
+        const now = new Date();
+        const start = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000);
+        const params = new URLSearchParams({
+          start: start.toISOString(),
+          end: now.toISOString(),
+          timeframe: "1Day",
+          limit: "1000"
+        });
+
+        for (const position of positions) {
+          const response = await fetch(
+            apiUrl(`/v1/market-data/providers/alpaca/${encodeURIComponent(position.symbol)}/sync?${params.toString()}`),
+            {
+              method: "POST",
+              headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+            }
+          );
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({})) as { detail?: string };
+            throw new Error(body.detail ?? `Price sync failed for ${position.symbol} (${response.status}).`);
+          }
+        }
+
+        portfolioMessage.textContent = "Market-data sync completed.";
+        await loadPortfolioDetails(portfolio.id, positionsList, valuationText);
+      } catch (error) {
+        portfolioMessage.textContent = error instanceof Error ? error.message : "Market-data sync failed.";
+      } finally {
+        syncButton.disabled = false;
+      }
+    });
+
     const positionsHeading = document.createElement("span");
     positionsHeading.className = "positions-heading";
     positionsHeading.textContent = "POSITIONS";
@@ -429,7 +482,7 @@ async function loadPrivatePortfolios(): Promise<void> {
       }
     });
 
-    item.append(heading, positionForm, positionsHeading, positionsList, valuationText);
+    item.append(heading, positionForm, syncButton, positionsHeading, positionsList, valuationText);
     portfolioList.append(item);
     void loadPortfolioDetails(portfolio.id, positionsList, valuationText).catch(error => {
       valuationText.textContent = error instanceof Error ? error.message : "Unable to load portfolio valuation.";
