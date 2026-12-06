@@ -1,4 +1,4 @@
-# Quantitative Analytics, Optimization, and Market Data
+# Quantitative Analytics, Optimization, Market Data, and Backtesting
 
 ## Historical portfolio analytics
 
@@ -67,23 +67,43 @@ A production adapter must authenticate with a licensed provider, record provider
 request IDs and exchange timestamps, apply corporate-action policy, persist raw and
 normalized observations, and monitor feed health.
 
+## Historical backtesting
+
+`omnivex.backtest.run_fixed_allocation_backtest` consumes aligned caller-supplied
+periodic total-return series. It models portfolio weight drift between rebalances and
+rebalances at the beginning of each configured interval. One-way turnover is one half
+of the L1 distance between current and target weights, including cash. Transaction
+costs and slippage are charged against turnover. Cash returns may be supplied; if
+omitted, cash is explicitly assumed to earn zero per period.
+
+The result includes ending value, cumulative and annualized return, annualized
+volatility, Sharpe ratio relative to the supplied cash-return series, maximum
+drawdown, turnover, estimated transaction costs, and the equity curve.
+
+Authenticated API route: `POST /v1/backtests/fixed-allocation`.
+
+This is a research backtest, not an execution simulator or statement of realized
+customer performance. It does not currently model taxes, borrow costs, market impact,
+partial fills, order queue priority, dividends unless embedded in supplied total
+returns, corporate-action processing, survivorship bias, or liquidity constraints.
+It must be validated against independent reference calculations before investment
+decisions rely on it.
+
 ## Input contract
 
-All historical asset series must contain the same number of at least three finite,
-positive prices. Weights must match the supplied symbols, be non-negative, and sum to
-one with cash. Historical analytics accept prices only as caller-provided input.
-
-Market-data bars require an explicit source ID and version, timezone-aware timestamp,
-interval, currency, adjustment basis, OHLC prices, and volume. Staleness is reported
-relative to the configured maximum age.
+Historical price series must contain the same number of at least three finite, positive
+prices. Weights must match the supplied symbols, be non-negative, and sum to one with
+cash. Market-data bars require source identifiers, timezone-aware timestamps, interval,
+currency, adjustment basis, OHLC prices, and volume. Backtest asset-return series must
+be aligned and greater than -100% for each period.
 
 ## Limitations
 
 These statistics are historical and sensitive to sampling frequency, missing data,
 corporate actions, survivorship bias, and the quality of supplied prices. Annualization
-assumes 252 trading days. The Sharpe ratio is undefined when portfolio volatility is
-zero. Covariance is a sample estimate, not a forecast. No metric proves that a strategy
-will make money or that an allocation is suitable for a particular investor.
+assumes 252 trading days unless a backtest caller specifies another period count.
+No metric proves that a strategy will make money or that an allocation is suitable for
+a particular investor.
 
 ## Next production gates
 
@@ -91,7 +111,7 @@ will make money or that an allocation is suitable for a particular investor.
 2. Persist immutable raw and normalized market observations with source metadata.
 3. Add PostgreSQL integration tests with RLS enabled and a non-owner application role.
 4. Add independent model validation, walk-forward evaluation, and out-of-sample reports.
-5. Benchmark the optimizer against a trusted classical solver and stress its numerical edge cases.
+5. Benchmark the optimizer and backtester against trusted independent reference implementations.
 6. Add operational monitoring, key rotation, rate limits, backups, and incident runbooks.
 7. Keep broker execution disabled until explicit authorization, order idempotency,
    reconciliation, kill switches, and independent security review are complete.
