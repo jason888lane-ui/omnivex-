@@ -637,15 +637,15 @@ def get_portfolio_price_history(
         *(set(values) for values in histories.values())
     )
     timestamps = sorted(common_timestamps)
-    latest_history_time = datetime.fromisoformat(timestamps[-1])
-    history_age = (datetime.now(timezone.utc) - latest_history_time).total_seconds()
-    if history_age > 432000:
-        raise ValueError("adjusted daily market history is stale; sync prices before requesting recommendations")
     if len(timestamps) < minimum_observations:
         raise ValueError(
             f"only {len(timestamps)} aligned daily observations; "
             f"{minimum_observations} are required"
         )
+    latest_history_time = datetime.fromisoformat(timestamps[-1])
+    history_age = (datetime.now(timezone.utc) - latest_history_time).total_seconds()
+    if history_age > 432000:
+        raise ValueError("adjusted daily market history is stale; sync prices before requesting recommendations")
 
     prices = {
         symbol: [values[timestamp] for timestamp in timestamps]
