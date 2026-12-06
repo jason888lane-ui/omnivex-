@@ -10,6 +10,7 @@ from . import __version__
 from .analytics import analyze_portfolio
 from .agents import aggressive_allocation, passive_allocation
 from .auth import Principal, get_current_principal
+from .backtest import backtest_result_dict, run_fixed_allocation_backtest
 from .database import get_session
 from .market_data import validate_market_batch
 from .models import Allocation, PortfolioSnapshot
@@ -47,6 +48,19 @@ class OptimizationRequest(BaseModel):
     min_cash_weight: float = Field(default=0.05, ge=0, lt=1, allow_inf_nan=False)
     annual_risk_free_rate: float = Field(default=0.0, gt=-0.99, le=1.0, allow_inf_nan=False)
     max_iterations: int = Field(default=10000, ge=1, le=50000)
+
+
+class BacktestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    asset_returns: dict[str, Annotated[list[float], Field(min_length=2, max_length=5000)]] = Field(min_length=1, max_length=30)
+    target_weights: dict[str, Annotated[float, Field(allow_inf_nan=False)]] = Field(min_length=1, max_length=30)
+    cash_weight: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
+    cash_returns: Annotated[list[float], Field(min_length=2, max_length=5000)] | None = None
+    initial_capital: float = Field(default=100000.0, gt=0, allow_inf_nan=False)
+    rebalance_every: int = Field(default=20, ge=1, le=5000)
+    transaction_cost_bps: float = Field(default=5.0, ge=0, le=5000, allow_inf_nan=False)
+    slippage_bps: float = Field(default=2.0, ge=0, le=5000, allow_inf_nan=False)
+    periods_per_year: int = Field(default=252, ge=1, le=366)
 
 
 class MarketBarInput(BaseModel):
@@ -221,6 +235,34 @@ def mean_variance_optimization(
         "tenant_id": principal.tenant_id,
         "optimization": optimization_result_dict(result),
         "execution": "disabled",
+    }
+
+
+@app.post("/v1/backtests/fixed-allocation")
+def fixed_allocation_backtest(
+    request: BacktestRequest,
+    principal: Principal = Depends(get_authorized_principal),
+) -> dict:
+    """Backtest caller-supplied periodic returns with explicit trading frictions."""
+    try:
+        result = run_fixed_allocation_backtest(
+            request.asset_returns,
+            request.target_weights,
+            cash_weight=request.cash_weight,
+            cash_returns=request.cash_returns,
+            initial_capital=request.initial_capital,
+            rebalance_every=request.rebalance_every,
+            transaction_cost_bps=request.transaction_cost_bps,
+            slippage_bps=request.slippage_bps,
+            periods_per_year=request.periods_per_year,
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "tenant_id": principal.tenant_id,
+        "backtest": backtest_result_dict(result),
+        "execution": "disabled",
+        "result_type": "historical_research",
     }
 
 
