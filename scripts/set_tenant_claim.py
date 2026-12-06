@@ -4,11 +4,14 @@ from __future__ import annotations
 import argparse
 import os
 
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from omnivex.db_models import Tenant
 from omnivex.repositories import AuthorizationError, require_active_membership
+
+load_dotenv()
 
 
 def main() -> None:
