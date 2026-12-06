@@ -557,9 +557,9 @@ def get_portfolio_price_history(
     subject: str,
     portfolio_id: str,
     limit: int = 504,
-    minimum_observations: int = 60,
+    minimum_observations: int = 252,
 ) -> dict:
-    """Return aligned raw daily close histories from one consistent source."""
+    """Return aligned split-and-dividend-adjusted daily histories from one source."""
     require_active_membership(session, tenant_id, subject)
     if not 252 <= limit <= 2000:
         raise ValueError("history limit must be between 252 and 2000")
