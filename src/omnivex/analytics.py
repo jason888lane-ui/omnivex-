@@ -15,23 +15,38 @@ TRADING_DAYS = 252
 def _validate_series(prices: Mapping[str, Sequence[float]]) -> dict[str, list[float]]:
     if not prices:
         raise ValueError("at least one asset price series is required")
+
     normalized: dict[str, list[float]] = {}
     expected_length: int | None = None
+
+    # Normalize all symbols and values before applying length checks. This ensures
+    # unequal histories are reported as an alignment error even when one is short.
     for symbol, values in prices.items():
-        if not symbol.strip():
+        if not isinstance(symbol, str) or not symbol.strip():
             raise ValueError("asset symbols cannot be empty")
-        series = [float(value) for value in values]
-        if len(series) < 3:
-            raise ValueError("each price series must contain at least three observations")
+        try:
+            series = [float(value) for value in values]
+        except (TypeError, ValueError) as exc:
+            raise ValueError("prices must be numeric") from exc
+
+        normalized_symbol = symbol.strip().upper()
+        if normalized_symbol in normalized:
+            raise ValueError("asset symbols must be unique after normalization")
+
         if expected_length is None:
             expected_length = len(series)
         elif len(series) != expected_length:
             raise ValueError("all price series must have the same number of observations")
+
+        normalized[normalized_symbol] = series
+
+    if any(len(series) < 3 for series in normalized.values()):
+        raise ValueError("each price series must contain at least three observations")
+
+    for series in normalized.values():
         if any(not isfinite(value) or value <= 0 for value in series):
             raise ValueError("prices must be finite positive values")
-        normalized[symbol.upper()] = series
-    if len(normalized) != len(prices):
-        raise ValueError("asset symbols must be unique after normalization")
+
     return normalized
 
 
