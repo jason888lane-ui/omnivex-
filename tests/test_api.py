@@ -679,11 +679,11 @@ def test_portfolio_agent_recommendations_use_aligned_raw_history():
 
         now = datetime.now(timezone.utc).replace(microsecond=0)
         bars = []
-        for index in range(60):
-            price = 100.0 + index * 0.5
+        for index in range(252):
+            price = 100.0 + index * 0.1
             bars.append({
                 "symbol": "SPY",
-                "timestamp": (now - timedelta(days=59 - index)).isoformat(),
+                "timestamp": (now - timedelta(days=251 - index)).isoformat(),
                 "interval": "1d",
                 "currency": "USD",
                 "adjustment": "raw",
@@ -734,7 +734,7 @@ def test_portfolio_agent_recommendations_use_aligned_raw_history():
 
         aggressive_body = aggressive.json()
         passive_body = passive.json()
-        assert aggressive_body["history"]["observations"] == 60
+        assert aggressive_body["history"]["observations"] == 252
         assert aggressive_body["recommendation"]["strategy"] == "aggressive"
         assert passive_body["recommendation"]["strategy"] == "passive"
         assert aggressive_body["execution"] == "disabled"
