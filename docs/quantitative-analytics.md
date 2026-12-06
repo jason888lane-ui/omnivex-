@@ -108,9 +108,11 @@ portfolio. All symbols must use one market-data source. The agents use annualize
 arithmetic mean daily returns and sample covariance in the long-only mean-variance
 optimizer. The aggressive profile uses risk aversion 1.0, a 55% per-asset cap, and a
 5% minimum cash reserve. The passive profile uses risk aversion 4.0, a 35% per-asset
-cap, and a 10% minimum cash reserve. Each generated recommendation appends an audit
-event. These are historical research allocations, not forecasts, personalized
-suitability determinations, or orders.
+cap, and a 10% minimum cash reserve. Each generated recommendation records a portfolio high-water-mark snapshot, passes through
+SENTINEL concentration/cash/drawdown/turnover checks, and appends an audit event with the
+risk result. The high-water mark is sampled when recommendations are generated; this is
+not a continuous intraday drawdown monitor. These are historical research allocations,
+not forecasts, personalized suitability determinations, or orders.
 
 This is a research backtest, not an execution simulator or statement of realized
 customer performance. It does not currently model taxes, borrow costs, market impact,
