@@ -384,7 +384,7 @@ async function loadPrivatePortfolios(): Promise<void> {
         return;
       }
       syncButton.disabled = true;
-      portfolioMessage.textContent = "Syncing stored market prices from Alpaca…";
+      portfolioMessage.textContent = "Syncing raw valuation prices and adjusted research history from Alpaca…";
       try {
         const positionsResponse = await fetch(
           apiUrl(`/v1/portfolios/${encodeURIComponent(portfolio.id)}/positions`),
@@ -396,24 +396,26 @@ async function loadPrivatePortfolios(): Promise<void> {
 
         const now = new Date();
         const start = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000);
-        const params = new URLSearchParams({
-          start: start.toISOString(),
-          end: now.toISOString(),
-          timeframe: "1Day",
-          limit: "1000"
-        });
-
         for (const position of positions) {
-          const response = await fetch(
-            apiUrl(`/v1/market-data/providers/alpaca/${encodeURIComponent(position.symbol)}/sync?${params.toString()}`),
-            {
-              method: "POST",
-              headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+          for (const adjustment of ["raw", "all"]) {
+            const params = new URLSearchParams({
+              start: start.toISOString(),
+              end: now.toISOString(),
+              timeframe: "1Day",
+              limit: "1000",
+              adjustment
+            });
+            const response = await fetch(
+              apiUrl(`/v1/market-data/providers/alpaca/${encodeURIComponent(position.symbol)}/sync?${params.toString()}`),
+              {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+              }
+            );
+            if (!response.ok) {
+              const body = await response.json().catch(() => ({})) as { detail?: string };
+              throw new Error(body.detail ?? `Price sync failed for ${position.symbol} (${response.status}).`);
             }
-          );
-          if (!response.ok) {
-            const body = await response.json().catch(() => ({})) as { detail?: string };
-            throw new Error(body.detail ?? `Price sync failed for ${position.symbol} (${response.status}).`);
           }
         }
 
