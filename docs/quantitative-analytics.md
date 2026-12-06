@@ -67,7 +67,9 @@ The Alpaca adapter uses the v2 single-symbol historical bars endpoint, API key h
 pagination tokens, timeframe, date range, adjustment basis, and selected feed. It defaults
 to IEX and raw prices, and supports raw, split, dividend, and all adjustment options.
 Portfolio valuation deliberately reads raw daily bars only; adjusted historical prices
-are not treated as current tradable marks.
+are not treated as current tradable marks. The console syncs both raw bars and `all`
+adjusted bars. Historical agent recommendations use the split-and-dividend-adjusted
+series to avoid split discontinuities in return calculations.
 Configure `ALPACA_DATA_API_KEY`, `ALPACA_DATA_API_SECRET`, `ALPACA_DATA_FEED`, and
 `ALPACA_DATA_ADJUSTMENT` in the server environment. The example defaults to IEX.
 SIP and other feeds may require additional provider entitlements. Do not put keys in
@@ -97,6 +99,18 @@ volatility, Sharpe ratio relative to the supplied cash-return series, maximum
 drawdown, turnover, estimated transaction costs, and the equity curve.
 
 Authenticated API route: `POST /v1/backtests/fixed-allocation`.
+
+## Aggressive and passive research agents
+
+`GET /v1/portfolios/{portfolio_id}/recommendations/{strategy}` creates a research-only
+allocation from at least 60 aligned adjusted daily prices stored for the tenant's
+portfolio. All symbols must use one market-data source. The agents use annualized
+arithmetic mean daily returns and sample covariance in the long-only mean-variance
+optimizer. The aggressive profile uses risk aversion 1.0, a 55% per-asset cap, and a
+5% minimum cash reserve. The passive profile uses risk aversion 4.0, a 35% per-asset
+cap, and a 10% minimum cash reserve. Each generated recommendation appends an audit
+event. These are historical research allocations, not forecasts, personalized
+suitability determinations, or orders.
 
 This is a research backtest, not an execution simulator or statement of realized
 customer performance. It does not currently model taxes, borrow costs, market impact,
