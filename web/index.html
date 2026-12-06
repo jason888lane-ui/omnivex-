@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080b13" />
+    <meta name="description" content="OMNIVEX quantitative portfolio intelligence console." />
+    <title>OMNIVEX | Portfolio Intelligence</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="OMNIVEX home"><span class="brand-mark">O</span><span>OMNIVEX</span></a>
+        <div class="topbar-right"><span class="status-dot"></span><span id="api-status">CONNECTING TO API</span><span class="version">v0.4.0</span></div>
+      </header>
+      <main class="shell">
+        <section class="intro">
+          <div><p class="eyebrow">QUANTITATIVE INTELLIGENCE / PORTFOLIO SYSTEM</p><h1>Capital, <span>in perspective.</span></h1><p class="lede">Explore allocation architecture, inspect portfolio exposures, and compare independent strategy profiles.</p></div>
+          <div class="mode-switch" role="group" aria-label="Strategy profile">
+            <button id="passive-mode" class="mode-button active" type="button">PASSIVE</button>
+            <button id="aggressive-mode" class="mode-button" type="button">AGGRESSIVE</button>
+          </div>
+        </section>
+        <section class="dashboard">
+          <div class="scene-panel">
+            <div class="panel-heading"><div><p class="eyebrow">NEXUS / 3D ALLOCATION MAP</p><h2 id="scene-title">Passive architecture</h2></div><span class="live-label"><i></i> INTERACTIVE MODEL</span></div>
+            <div id="scene" aria-label="Interactive three-dimensional portfolio allocation visualization"></div>
+            <div class="scene-hint">DRAG TO ROTATE <span>•</span> SCROLL TO ZOOM <span>•</span> SELECT A NODE</div>
+            <div id="scene-error" class="scene-error" hidden>WebGL is unavailable in this browser. The allocation details remain available alongside this view.</div>
+          </div>
+          <aside class="detail-panel">
+            <p class="eyebrow">SELECTED EXPOSURE</p>
+            <h2 id="asset-name">Portfolio overview</h2>
+            <div class="weight-display"><strong id="asset-weight">100%</strong><span>ALLOCATION WEIGHT</span></div>
+            <div class="divider"></div>
+            <p class="detail-copy" id="asset-description">Choose a node in the allocation map to inspect its portfolio weight.</p>
+            <div class="allocation-list" id="allocation-list"><p class="muted">Waiting for strategy data…</p></div>
+            <p class="disclaimer">Research allocations only. No live prices, orders, deposits, or investment returns are represented here.</p>
+          </aside>
+        </section>
+        <section class="lower-grid">
+          <article class="metric-card"><p class="eyebrow">STRATEGY ENGINE</p><h3 id="strategy-name">Loading profile</h3><p id="strategy-rationale">Connecting to the OMNIVEX API.</p></article>
+          <article class="metric-card"><p class="eyebrow">EXECUTION CONTROL</p><h3 class="locked">LOCKED BY DESIGN</h3><p>Broker execution is not connected. This console cannot place trades or move funds.</p></article>
+          <article class="metric-card"><p class="eyebrow">DATA INTEGRITY</p><h3>Source-explicit</h3><p>Only strategy definitions returned by the API are displayed. No placeholder market prices are generated.</p></article>
+        </section>
+        <footer><span>OMNIVEX / BEYOND PREDICTION. INTO PRECISION.</span><span>RESEARCH SOFTWARE · NOT INVESTMENT ADVICE</span></footer>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
