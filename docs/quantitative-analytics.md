@@ -110,7 +110,8 @@ optimizer. The aggressive profile uses risk aversion 1.0, a 55% per-asset cap, a
 5% minimum cash reserve. The passive profile uses risk aversion 4.0, a 35% per-asset
 cap, and a 10% minimum cash reserve. Each generated recommendation records a portfolio high-water-mark snapshot, passes through
 SENTINEL concentration/cash/drawdown/turnover checks, and appends an audit event with the
-risk result. The high-water mark is sampled when recommendations are generated; this is
+risk result. Audit snapshots can be summarized with a SHA-256 Merkle root and individual
+events can be checked with inclusion proofs. The high-water mark is sampled when recommendations are generated; this is
 not a continuous intraday drawdown monitor. These are historical research allocations,
 not forecasts, personalized suitability determinations, or orders.
 
