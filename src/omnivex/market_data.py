@@ -1,7 +1,7 @@
 """Provenance-aware validation for incoming market OHLCV batches.
 
 This module validates data received from an external adapter. It does not fetch quotes,
-certify a provider's license, persist observations, or establish that prices are correct.
+certify a provider's license, or establish that prices are correct.
 """
 from __future__ import annotations
 
@@ -13,6 +13,13 @@ from typing import Any, Mapping, Sequence
 
 _SYMBOL = re.compile(r"^[A-Z0-9][A-Z0-9._/-]{0,19}$")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
+_ADJUSTMENT_BASES = {
+    "raw",
+    "split_adjusted",
+    "dividend_adjusted",
+    "total_return_adjusted",
+    "split_and_dividend_adjusted",
+}
 
 
 def validate_market_batch(
@@ -64,7 +71,7 @@ def validate_market_batch(
             raise ValueError(f"bar {index} has an invalid currency")
         if not isinstance(timestamp, datetime) or timestamp.tzinfo is None or timestamp.utcoffset() is None:
             raise ValueError(f"bar {index} timestamp must be timezone-aware")
-        if adjustment not in {"raw", "split_adjusted", "total_return_adjusted"}:
+        if adjustment not in _ADJUSTMENT_BASES:
             raise ValueError(f"bar {index} has an unsupported adjustment basis")
         if interval not in {"1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1mo"}:
             raise ValueError(f"bar {index} has an unsupported interval")

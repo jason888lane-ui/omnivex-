@@ -20,7 +20,11 @@ CREATE TABLE IF NOT EXISTS market_data_bars (
         UNIQUE (tenant_id, source_id, symbol, interval, observed_at, adjustment_basis),
     CONSTRAINT ck_market_bar_ohlc_range
         CHECK (high >= open AND high >= low AND high >= close
-               AND low <= open AND low <= close)
+               AND low <= open AND low <= close),
+    CONSTRAINT ck_market_bar_interval
+        CHECK (interval IN ('1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1mo')),
+    CONSTRAINT ck_market_bar_adjustment_basis
+        CHECK (adjustment_basis IN ('raw', 'split_adjusted', 'dividend_adjusted', 'total_return_adjusted', 'split_and_dividend_adjusted'))
 );
 
 CREATE INDEX IF NOT EXISTS ix_market_bars_tenant_symbol_time
