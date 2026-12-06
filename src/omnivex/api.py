@@ -592,6 +592,7 @@ def fetch_alpaca_market_data(
     start: datetime,
     end: datetime,
     timeframe: str = "1Day",
+    adjustment: Literal["raw", "split", "dividend", "all"] = "raw",
     limit: int = 1000,
     principal: Principal = Depends(get_authorized_principal),
     session: Session = Depends(get_session),
@@ -600,7 +601,7 @@ def fetch_alpaca_market_data(
     if not 1 <= limit <= 5000:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 5000")
     try:
-        provider = AlpacaMarketDataClient.from_env()
+        provider = AlpacaMarketDataClient.from_env(adjustment=adjustment)
     except ProviderNotConfiguredError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
