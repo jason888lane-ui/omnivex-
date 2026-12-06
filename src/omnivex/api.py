@@ -129,7 +129,7 @@ class PortfolioCreate(BaseModel):
 class PositionUpsert(BaseModel):
     model_config = ConfigDict(extra="forbid")
     quantity: float = Field(gt=0, allow_inf_nan=False)
-    average_cost: float = Field(ge=0, allow_inf_nan=False)
+    average_cost: float = Field(gt=0, allow_inf_nan=False)
     currency: str = Field(default="USD", min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
 
 
