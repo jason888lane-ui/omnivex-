@@ -2,7 +2,7 @@
 -- Run after the tenant, portfolio, and market_data_bars tables exist.
 ALTER TABLE portfolios
     ADD COLUMN IF NOT EXISTS cash_balance numeric(24, 8) NOT NULL DEFAULT 0
-    CHECK (cash_balance >= 0);
+    CONSTRAINT ck_portfolio_cash_nonnegative CHECK (cash_balance >= 0);
 
 CREATE TABLE IF NOT EXISTS portfolio_positions (
     id varchar(36) PRIMARY KEY,
