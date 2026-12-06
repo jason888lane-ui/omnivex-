@@ -727,6 +727,10 @@ def test_portfolio_agent_recommendations_use_aligned_raw_history():
         assert aggressive_body["execution"] == "disabled"
         assert aggressive_body["recommendation"]["constraints"]["max_asset_weight"] == 0.55
         assert passive_body["recommendation"]["constraints"]["max_asset_weight"] == 0.35
+        assert aggressive_body["audit_event_id"]
+        assert passive_body["audit_event_id"]
+        actions = [event["action"] for event in client.get("/v1/audit").json()]
+        assert actions.count("agent.recommendation.generated") == 2
     finally:
         clear_overrides()
 
