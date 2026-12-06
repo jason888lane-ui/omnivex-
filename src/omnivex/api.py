@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import __version__
 from .analytics import analyze_portfolio
-from .agents import aggressive_allocation, passive_allocation
+from .agents import aggressive_allocation, build_historical_recommendation, passive_allocation
 from .auth import Principal, get_current_principal
 from .backtest import backtest_result_dict, run_fixed_allocation_backtest
 from .database import get_session
@@ -31,10 +31,13 @@ from .repositories import (
     DuplicateMarketDataError,
     calculate_portfolio_valuation,
     create_portfolio,
+    get_portfolio_price_history,
     list_audit_events,
     list_portfolio_positions,
     list_market_data_bars,
     list_portfolios,
+    record_agent_recommendation,
+    record_portfolio_snapshot,
     require_active_membership,
     store_market_data_bars,
     upsert_portfolio_position,
@@ -59,7 +62,7 @@ if _allowed_origins:
         CORSMiddleware,
         allow_origins=_allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT"],
         allow_headers=["Authorization", "Content-Type", "Accept"],
         max_age=600,
     )
@@ -214,6 +217,121 @@ def create_portfolio_route(
 
 
 
+
+@app.get("/v1/portfolios/{portfolio_id}/recommendations/{strategy}")
+def portfolio_agent_recommendation(
+    portfolio_id: str,
+    strategy: Literal["aggressive", "passive"],
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Generate a historical-data research allocation; never submits orders."""
+    try:
+        valuation = calculate_portfolio_valuation(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            portfolio_id=portfolio_id,
+        )
+        if not valuation["valuation_complete"]:
+            raise HTTPException(
+                status_code=409,
+                detail="Portfolio valuation is incomplete; sync raw daily prices first.",
+            )
+        if not valuation["data_fresh"]:
+            raise HTTPException(
+                status_code=409,
+                detail="Portfolio contains stale market data; sync raw daily prices first.",
+            )
+        history = get_portfolio_price_history(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            portfolio_id=portfolio_id,
+            limit=504,
+            minimum_observations=252,
+        )
+        current_weights = {
+            item["symbol"]: item["weight"]
+            for item in valuation["positions"]
+        }
+        if any(weight is None for weight in current_weights.values()):
+            raise ValueError("current portfolio weights are unavailable")
+        recommendation = build_historical_recommendation(
+            history["prices"],
+            current_weights,
+            cash_weight=valuation["cash_weight"],
+            strategy=strategy,
+        )
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        status_code = 404 if str(exc) == "portfolio not found" else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+
+    snapshot_record = record_portfolio_snapshot(
+        session,
+        tenant_id=principal.tenant_id,
+        subject=principal.subject,
+        portfolio_id=portfolio_id,
+        valuation=valuation,
+    )
+    portfolio_snapshot = PortfolioSnapshot(
+        portfolio_id=portfolio_id,
+        net_asset_value=valuation["total_value"],
+        peak_value=snapshot_record["peak_value"],
+        cash_value=valuation["cash_balance"],
+        holdings={
+            item["symbol"]: item["market_value"]
+            for item in valuation["positions"]
+        },
+    )
+    proposed_allocation = Allocation(
+        strategy=strategy,
+        weights=recommendation["recommended_weights"],
+        cash_weight=recommendation["recommended_cash_weight"],
+        rationale=f"{strategy} historical mean-variance research allocation",
+    )
+    risk_decision = evaluate_allocation(
+        proposed_allocation,
+        portfolio_snapshot,
+        DEFAULT_LIMITS,
+        current_weights={**current_weights, "__cash__": valuation["cash_weight"]},
+        optimizer_converged=recommendation["optimization"]["converged"],
+    )
+    risk_payload = risk_decision.model_dump()
+    recommendation["sentinel"] = risk_payload
+    audit_event_id = record_agent_recommendation(
+        session,
+        tenant_id=principal.tenant_id,
+        subject=principal.subject,
+        portfolio_id=portfolio_id,
+        source_id=history["source_id"],
+        history_observations=history["observations"],
+        history_start=history["start"],
+        history_end=history["end"],
+        recommendation=recommendation,
+        snapshot_id=snapshot_record["snapshot_id"],
+        risk_decision=risk_payload,
+    )
+    return {
+        "tenant_id": principal.tenant_id,
+        "portfolio_id": portfolio_id,
+        "snapshot_id": snapshot_record["snapshot_id"],
+        "risk_decision": risk_payload,
+        "audit_event_id": audit_event_id,
+        "source_id": history["source_id"],
+        "history": {
+            "observations": history["observations"],
+            "start": history["start"],
+            "end": history["end"],
+            "symbols": history["symbols"],
+        },
+        "recommendation": recommendation,
+        "execution": "disabled",
+    }
+
+
 @app.get("/v1/portfolios/{portfolio_id}/positions")
 def portfolio_positions(
     portfolio_id: str,
@@ -322,6 +440,78 @@ def audit_events(
         }
         for row in rows
     ]
+
+
+
+@app.get("/v1/audit/merkle")
+def audit_merkle_root(
+    limit: int = 500,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Return a Merkle root for the latest bounded tenant audit snapshot."""
+    try:
+        rows = list_audit_events(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    events = [audit_event_payload(row) for row in reversed(rows)]
+    root, leaves, _ = build_merkle_proofs(events)
+    return {
+        "algorithm": "SHA-256",
+        "version": "omnivex:audit:v1",
+        "root": root,
+        "leaf_count": len(leaves),
+        "scope": "latest_n_events_for_authenticated_tenant",
+        "limit": limit,
+        "ordering": "created_at_ascending_then_id_ascending",
+        "first_event_id": events[0]["id"] if events else None,
+        "last_event_id": events[-1]["id"] if events else None,
+        "externally_anchored": False,
+    }
+
+
+@app.get("/v1/audit/{event_id}/proof")
+def audit_event_merkle_proof(
+    event_id: str,
+    limit: int = 500,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Return an inclusion proof for an event in the latest bounded audit snapshot."""
+    try:
+        rows = list_audit_events(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    events = [audit_event_payload(row) for row in reversed(rows)]
+    root, leaves, proofs = build_merkle_proofs(events)
+    try:
+        index = next(index for index, event in enumerate(events) if event["id"] == event_id)
+    except StopIteration as exc:
+        raise HTTPException(status_code=404, detail="audit event is not in the requested snapshot") from exc
+
+    return {
+        "algorithm": "SHA-256",
+        "version": "omnivex:audit:v1",
+        "root": root,
+        "leaf_count": len(leaves),
+        "index": index,
+        "event": events[index],
+        "leaf_hash": leaves[index],
+        "proof": proofs[index],
+        "externally_anchored": False,
+    }
 
 
 @app.post("/v1/analytics/historical")
@@ -511,6 +701,7 @@ def fetch_alpaca_market_data(
     start: datetime,
     end: datetime,
     timeframe: str = "1Day",
+    adjustment: Literal["raw", "split", "dividend", "all"] = "raw",
     limit: int = 1000,
     principal: Principal = Depends(get_authorized_principal),
     session: Session = Depends(get_session),
@@ -519,7 +710,7 @@ def fetch_alpaca_market_data(
     if not 1 <= limit <= 5000:
         raise HTTPException(status_code=422, detail="limit must be between 1 and 5000")
     try:
-        provider = AlpacaMarketDataClient.from_env()
+        provider = AlpacaMarketDataClient.from_env(adjustment=adjustment)
     except ProviderNotConfiguredError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except ValueError as exc:
