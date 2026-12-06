@@ -7,7 +7,10 @@
 - Portfolio creation and market-data ingestion write tenant-scoped audit events in the same transaction as their data changes.
 - Market-data observations carry source ID/version, symbol, interval, currency, adjustment basis, exchange observation time, OHLCV, and ingestion time.
 - Portfolio positions store long-only quantities, positive average cost, and a currency matching the portfolio base currency. Cash balances are recorded at portfolio creation.
+- Agent recommendation requests record a portfolio snapshot and high-water mark, evaluate concentration/cash/drawdown/turnover through SENTINEL, and append the risk result to the audit trail. Snapshots are sampled on recommendation requests, not continuously.
+- `GET /v1/audit/merkle` returns a SHA-256 root for the latest bounded audit snapshot; `GET /v1/audit/{event_id}/proof` returns a tenant-scoped inclusion proof. The root covers the latest requested number of events (maximum 500) and is not externally anchored.
 - Portfolio valuation uses the latest stored raw daily bar only. Missing raw prices remain unpriced; stale data is explicitly flagged. No FX conversion is performed.
+- Agent recommendations use aligned split-and-dividend-adjusted daily histories from a single consistent source, with at least 252 observations.
 - Duplicate source observations are rejected by a database unique constraint. No market-data update or delete API is exposed.
 - SQLite tests exercise tenant separation, membership revocation, market-data ingestion, duplicate rejection, and retrieval.
 - PostgreSQL RLS policy baseline is in `migrations/postgresql_rls.sql`.
@@ -72,6 +75,7 @@ rejected by repository operations.
 - `GET /v1/portfolios/{portfolio_id}/positions`: list tenant-scoped positions.
 - `PUT /v1/portfolios/{portfolio_id}/positions/{symbol}`: create or update a long-only position and append an audit event.
 - `GET /v1/portfolios/{portfolio_id}/valuation`: value positions using the latest stored raw daily bars.
+- `GET /v1/portfolios/{portfolio_id}/recommendations/{strategy}`: generate and audit a historical aggressive or passive research allocation.
 - `GET /v1/audit?limit=100`: read tenant-scoped audit events (limit 1–500).
 - `POST /v1/risk/evaluate`: evaluate a supplied snapshot for an active tenant member.
 - `POST /v1/analytics/historical`: calculate historical metrics from caller-supplied aligned prices.

@@ -50,6 +50,8 @@ Local development defaults to SQLite. Production requires PostgreSQL, deployed s
 - Input validation for non-finite and invalid financial values.
 - Authenticated tenant-scoped portfolio, position, and audit APIs.
 - Manual long-only position tracking with cash balances, audited upserts, and portfolio valuation from stored raw daily bars.
+- Separate aggressive and passive research recommendations using aligned adjusted price histories, constrained mean-variance optimization, SENTINEL checks, and audit snapshots.
+- SHA-256 Merkle roots and inclusion proofs for bounded tenant audit snapshots; roots are not yet externally anchored.
 - Historical analytics from caller-supplied aligned price series.
 - Annualized return and volatility, Sharpe ratio, drawdown, covariance, and correlation.
 - Historical 95% VaR and CVaR/expected shortfall when at least 20 return observations are available.

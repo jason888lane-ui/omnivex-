@@ -10,6 +10,7 @@ def evaluate_allocation(
     limits: RiskLimits,
     *,
     current_weights: dict[str, float] | None = None,
+    optimizer_converged: bool = True,
 ) -> RiskDecision:
     """Evaluate an allocation without placing or authorizing a live trade."""
     violations: list[str] = []
@@ -25,6 +26,8 @@ def evaluate_allocation(
         violations.append("drawdown_limit")
     if allocation.cash_weight < limits.min_cash_weight:
         violations.append("minimum_cash_reserve")
+    if not optimizer_converged:
+        violations.append("optimizer_not_converged")
 
     if current_weights is None:
         previous = {symbol: value / snapshot.net_asset_value for symbol, value in snapshot.holdings.items()}

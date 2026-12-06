@@ -78,7 +78,7 @@ class AlpacaMarketDataClient:
         )
 
     @classmethod
-    def from_env(cls) -> "AlpacaMarketDataClient":
+    def from_env(cls, *, adjustment: str | None = None) -> "AlpacaMarketDataClient":
         """Build a market-data client from server environment variables."""
         api_key = os.getenv("ALPACA_DATA_API_KEY", "")
         api_secret = os.getenv("ALPACA_DATA_API_SECRET", "")
@@ -90,7 +90,7 @@ class AlpacaMarketDataClient:
             api_key,
             api_secret,
             feed=os.getenv("ALPACA_DATA_FEED", "iex").lower(),
-            adjustment=os.getenv("ALPACA_DATA_ADJUSTMENT", "raw").lower(),
+            adjustment=(adjustment or os.getenv("ALPACA_DATA_ADJUSTMENT", "raw")).lower(),
         )
 
     def close(self) -> None:
