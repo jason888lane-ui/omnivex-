@@ -25,6 +25,7 @@ Requires Python 3.11 or newer.
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+cp .env.example .env
 python -m pip install -e ".[dev]"
 pytest
 uvicorn omnivex.api:app --reload
