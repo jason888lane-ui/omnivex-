@@ -53,14 +53,14 @@ Local development defaults to SQLite. Production requires PostgreSQL, deployed s
 - Historical 95% VaR and CVaR/expected shortfall when at least 20 return observations are available.
 - Long-only mean-variance optimizer with covariance symmetry/PSD validation, asset caps, and minimum cash reserve.
 - Provenance-aware OHLCV validation and tenant-scoped persistent market-data ingestion.
-- Optional Alpaca historical US-equity data adapter using data-only API credentials; IEX is the default feed.
+- Optional Alpaca historical US-equity data adapter using server-side API credentials only for market-data requests; IEX is the default feed.
 - Duplicate source observations are rejected; stored market bars are queryable by tenant, symbol, interval, and time range.
 - Friction-aware fixed-allocation backtesting with portfolio drift, scheduled rebalancing, transaction costs, slippage, drawdown, and risk-adjusted statistics.
 - Interactive Three.js allocation console using actual API strategy weights.
 - Automated Python tests and frontend production build in CI.
 
 ## Not yet implemented
-Alpaca credentials are not configured in the repository; licensed provider access and feed entitlements must be supplied by the operator. Persistent PostgreSQL deployment and RLS verification, forecasting and walk-forward model validation, broker integrations, CUDA-Q experiments, and production deployment infrastructure remain unfinished. The Alpaca adapter fetches market data only and cannot place trades.
+Alpaca credentials are not configured in the repository; licensed provider access and feed entitlements must be supplied by the operator. The adapter only calls market-data endpoints and does not use broker order routes. Persistent PostgreSQL deployment and RLS verification, forecasting and walk-forward model validation, broker integrations, CUDA-Q experiments, and production deployment infrastructure remain unfinished. The Alpaca adapter fetches market data only and cannot place trades.
 
 ## Quantitative analytics and optimization
 See [quantitative analytics](docs/quantitative-analytics.md) for formulas, assumptions, and limitations. The optimizer requires independently sourced annualized expected returns and covariance. The backtester requires caller-supplied periodic returns and makes its cash-return assumption explicit. Neither invents market data or forecasts.
