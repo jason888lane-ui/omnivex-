@@ -572,7 +572,8 @@ def fetch_alpaca_market_data(
     report["feed"] = feed
     report["provider_authenticated"] = True
     report["persisted"] = True
-    report["stored_observations"] = stored
+    report["stored_observations"] = stored["inserted"]
+    report["duplicates_skipped"] = stored["duplicates_skipped"]
     return {
         "tenant_id": principal.tenant_id,
         "report": report,
