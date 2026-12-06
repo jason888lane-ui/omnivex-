@@ -61,7 +61,7 @@ if _allowed_origins:
         CORSMiddleware,
         allow_origins=_allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT"],
         allow_headers=["Authorization", "Content-Type", "Accept"],
         max_age=600,
     )
