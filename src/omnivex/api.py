@@ -37,6 +37,7 @@ from .repositories import (
     list_market_data_bars,
     list_portfolios,
     record_agent_recommendation,
+    record_portfolio_snapshot,
     require_active_membership,
     store_market_data_bars,
     upsert_portfolio_position,
@@ -268,6 +269,37 @@ def portfolio_agent_recommendation(
         status_code = 404 if str(exc) == "portfolio not found" else 422
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
+    snapshot_record = record_portfolio_snapshot(
+        session,
+        tenant_id=principal.tenant_id,
+        subject=principal.subject,
+        portfolio_id=portfolio_id,
+        valuation=valuation,
+    )
+    portfolio_snapshot = PortfolioSnapshot(
+        portfolio_id=portfolio_id,
+        net_asset_value=valuation["total_value"],
+        peak_value=snapshot_record["peak_value"],
+        cash_value=valuation["cash_balance"],
+        holdings={
+            item["symbol"]: item["market_value"]
+            for item in valuation["positions"]
+        },
+    )
+    proposed_allocation = Allocation(
+        strategy=strategy,
+        weights=recommendation["recommended_weights"],
+        cash_weight=recommendation["recommended_cash_weight"],
+        rationale=f"{strategy} historical mean-variance research allocation",
+    )
+    risk_decision = evaluate_allocation(
+        proposed_allocation,
+        portfolio_snapshot,
+        DEFAULT_LIMITS,
+        current_weights={**current_weights, "__cash__": valuation["cash_weight"]},
+    )
+    risk_payload = risk_decision.model_dump()
+    recommendation["sentinel"] = risk_payload
     audit_event_id = record_agent_recommendation(
         session,
         tenant_id=principal.tenant_id,
@@ -278,10 +310,14 @@ def portfolio_agent_recommendation(
         history_start=history["start"],
         history_end=history["end"],
         recommendation=recommendation,
+        snapshot_id=snapshot_record["snapshot_id"],
+        risk_decision=risk_payload,
     )
     return {
         "tenant_id": principal.tenant_id,
         "portfolio_id": portfolio_id,
+        "snapshot_id": snapshot_record["snapshot_id"],
+        "risk_decision": risk_payload,
         "audit_event_id": audit_event_id,
         "source_id": history["source_id"],
         "history": {
