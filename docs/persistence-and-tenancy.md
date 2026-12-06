@@ -72,7 +72,7 @@ rejected by repository operations.
 - `POST /v1/market-data/validate`: validate a source batch without persistence.
 - `POST /v1/market-data/ingest`: validate and persist source bars with an audit event.
 - `GET /v1/market-data/{symbol}`: retrieve tenant-scoped market bars.
-- `GET /v1/market-data/providers/alpaca/{symbol}`: fetch historical bars using configured data-only Alpaca credentials, then persist them for the authenticated tenant.
+- `POST /v1/market-data/providers/alpaca/{symbol}/sync`: fetch historical bars using configured data-only Alpaca credentials, then persist them for the authenticated tenant.
 
 All routes above require an active membership record. The API does not accept a tenant
 ID in the request body. Portfolio, audit, and market-data responses are filtered by
