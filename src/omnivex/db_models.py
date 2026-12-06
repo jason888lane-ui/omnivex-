@@ -98,3 +98,35 @@ class AuditEvent(Base):
     resource_id: Mapped[str] = mapped_column(String(128), nullable=False)
     details: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class MarketDataBar(Base):
+    """Immutable tenant-scoped OHLCV observation with explicit source provenance."""
+
+    __tablename__ = "market_data_bars"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "source_id", "symbol", "interval", "observed_at",
+            "adjustment_basis", name="uq_market_bar_source_observation",
+        ),
+        Index(
+            "ix_market_bars_tenant_symbol_time",
+            "tenant_id", "symbol", "interval", "observed_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    source_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    source_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    symbol: Mapped[str] = mapped_column(String(20), nullable=False)
+    interval: Mapped[str] = mapped_column(String(4), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    adjustment_basis: Mapped[str] = mapped_column(String(32), nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    open: Mapped[float] = mapped_column(Numeric(24, 8), nullable=False)
+    high: Mapped[float] = mapped_column(Numeric(24, 8), nullable=False)
+    low: Mapped[float] = mapped_column(Numeric(24, 8), nullable=False)
+    close: Mapped[float] = mapped_column(Numeric(24, 8), nullable=False)
+    volume: Mapped[float] = mapped_column(Numeric(28, 8), nullable=False)
+    ingested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
