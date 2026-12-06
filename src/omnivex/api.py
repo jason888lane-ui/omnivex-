@@ -1,6 +1,10 @@
 """Read-only research and tenant-scoped portfolio API. Trading is disabled."""
 from datetime import datetime
 import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, status
