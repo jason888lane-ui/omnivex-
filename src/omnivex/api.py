@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import __version__
 from .analytics import analyze_portfolio
-from .agents import aggressive_allocation, passive_allocation
+from .agents import aggressive_allocation, build_historical_recommendation, passive_allocation
 from .auth import Principal, get_current_principal
 from .backtest import backtest_result_dict, run_fixed_allocation_backtest
 from .database import get_session
@@ -31,6 +31,7 @@ from .repositories import (
     DuplicateMarketDataError,
     calculate_portfolio_valuation,
     create_portfolio,
+    get_portfolio_price_history,
     list_audit_events,
     list_portfolio_positions,
     list_market_data_bars,
@@ -212,6 +213,73 @@ def create_portfolio_route(
         "updated_at": row.updated_at,
     }
 
+
+
+
+@app.get("/v1/portfolios/{portfolio_id}/recommendations/{strategy}")
+def portfolio_agent_recommendation(
+    portfolio_id: str,
+    strategy: Literal["aggressive", "passive"],
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Generate a historical-data research allocation; never submits orders."""
+    try:
+        valuation = calculate_portfolio_valuation(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            portfolio_id=portfolio_id,
+        )
+        if not valuation["valuation_complete"]:
+            raise HTTPException(
+                status_code=409,
+                detail="Portfolio valuation is incomplete; sync raw daily prices first.",
+            )
+        if not valuation["data_fresh"]:
+            raise HTTPException(
+                status_code=409,
+                detail="Portfolio contains stale market data; sync raw daily prices first.",
+            )
+        history = get_portfolio_price_history(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            portfolio_id=portfolio_id,
+            limit=504,
+            minimum_observations=60,
+        )
+        current_weights = {
+            item["symbol"]: item["weight"]
+            for item in valuation["positions"]
+        }
+        if any(weight is None for weight in current_weights.values()):
+            raise ValueError("current portfolio weights are unavailable")
+        recommendation = build_historical_recommendation(
+            history["prices"],
+            current_weights,
+            cash_weight=valuation["cash_weight"],
+            strategy=strategy,
+        )
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        status_code = 404 if str(exc) == "portfolio not found" else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+
+    return {
+        "tenant_id": principal.tenant_id,
+        "portfolio_id": portfolio_id,
+        "source_id": history["source_id"],
+        "history": {
+            "observations": history["observations"],
+            "start": history["start"],
+            "end": history["end"],
+            "symbols": history["symbols"],
+        },
+        "recommendation": recommendation,
+        "execution": "disabled",
+    }
 
 
 @app.get("/v1/portfolios/{portfolio_id}/positions")
