@@ -508,3 +508,125 @@ def test_alpaca_provider_route_returns_503_when_credentials_are_missing(monkeypa
         assert response.status_code == 503
     finally:
         clear_overrides()
+
+
+
+def test_portfolio_positions_and_valuation_use_persisted_raw_market_data():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        created = client.post(
+            "/v1/portfolios",
+            json={"name": "Equity Core", "base_currency": "USD", "cash_balance": 1000},
+        )
+        assert created.status_code == 201
+        portfolio_id = created.json()["id"]
+        assert created.json()["cash_balance"] == pytest.approx(1000)
+
+        raw_payload = market_data_payload()
+        raw_payload["bars"][0]["adjustment"] = "raw"
+        ingested = client.post("/v1/market-data/ingest", json=raw_payload)
+        assert ingested.status_code == 201
+
+        saved = client.put(
+            f"/v1/portfolios/{portfolio_id}/positions/SPY",
+            json={"quantity": 2, "average_cost": 90, "currency": "USD"},
+        )
+        assert saved.status_code == 200
+        assert saved.json()["symbol"] == "SPY"
+        assert saved.json()["quantity"] == pytest.approx(2)
+
+        positions = client.get(f"/v1/portfolios/{portfolio_id}/positions")
+        assert positions.status_code == 200
+        assert len(positions.json()) == 1
+
+        valuation = client.get(f"/v1/portfolios/{portfolio_id}/valuation")
+        assert valuation.status_code == 200
+        body = valuation.json()
+        assert body["valuation_complete"] is True
+        assert body["data_fresh"] is True
+        assert body["market_value"] == pytest.approx(206)
+        assert body["total_value"] == pytest.approx(1206)
+        assert body["unrealized_pnl"] == pytest.approx(26)
+        assert body["positions"][0]["adjustment_basis"] == "raw"
+    finally:
+        clear_overrides()
+
+
+def test_portfolio_position_upsert_updates_existing_position_and_audits():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        created = client.post("/v1/portfolios", json={"name": "Core"})
+        portfolio_id = created.json()["id"]
+        url = f"/v1/portfolios/{portfolio_id}/positions/SPY"
+
+        first = client.put(url, json={"quantity": 1, "average_cost": 100})
+        second = client.put(url, json={"quantity": 3, "average_cost": 95})
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        assert second.json()["id"] == first.json()["id"]
+        assert second.json()["quantity"] == pytest.approx(3)
+
+        actions = [event["action"] for event in client.get("/v1/audit").json()]
+        assert "position.created" in actions
+        assert "position.updated" in actions
+    finally:
+        clear_overrides()
+
+
+def test_portfolio_position_rejects_currency_mismatch():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        created = client.post(
+            "/v1/portfolios",
+            json={"name": "USD portfolio", "base_currency": "USD"},
+        )
+        portfolio_id = created.json()["id"]
+        response = client.put(
+            f"/v1/portfolios/{portfolio_id}/positions/SPY",
+            json={"quantity": 1, "average_cost": 100, "currency": "EUR"},
+        )
+        assert response.status_code == 422
+    finally:
+        clear_overrides()
+
+
+def test_portfolio_valuation_is_incomplete_when_raw_price_is_missing():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        created = client.post("/v1/portfolios", json={"name": "Core"})
+        portfolio_id = created.json()["id"]
+        position = client.put(
+            f"/v1/portfolios/{portfolio_id}/positions/SPY",
+            json={"quantity": 1, "average_cost": 100},
+        )
+        assert position.status_code == 200
+
+        adjusted_payload = market_data_payload()
+        adjusted_payload["bars"][0]["adjustment"] = "split_adjusted"
+        assert client.post("/v1/market-data/ingest", json=adjusted_payload).status_code == 201
+
+        valuation = client.get(f"/v1/portfolios/{portfolio_id}/valuation")
+        assert valuation.status_code == 200
+        body = valuation.json()
+        assert body["valuation_complete"] is False
+        assert body["missing_symbols"] == ["SPY"]
+        assert body["positions"][0]["market_value"] is None
+    finally:
+        clear_overrides()
+
+
+def test_portfolio_position_requires_authentication():
+    response = client.put(
+        "/v1/portfolios/portfolio-123/positions/SPY",
+        json={"quantity": 1, "average_cost": 100},
+    )
+    assert response.status_code == 401
