@@ -11,4 +11,6 @@ venv/
 dist/
 build/
 *.egg-info/
+*service-account*.json
+firebase-admin*.json
 .DS_Store
