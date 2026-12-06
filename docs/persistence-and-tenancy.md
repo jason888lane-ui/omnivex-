@@ -36,6 +36,7 @@ Use a dedicated non-owner application role without `BYPASSRLS`; table owners and
 - `POST /v1/portfolios`: create a portfolio and append an audit event.
 - `GET /v1/audit?limit=100`: read tenant-scoped audit events (limit 1–500).
 - `POST /v1/risk/evaluate`: evaluate a supplied snapshot for an active tenant member.
+- `POST /v1/analytics/historical`: calculate historical metrics from caller-supplied aligned prices.
 
 All routes above require an active membership record. The API does not accept a tenant ID in the request body. Portfolio and audit responses are filtered by the signed token tenant claim and checked against the membership table.
 
