@@ -398,6 +398,8 @@ def fetch_alpaca_market_data(
         provider = AlpacaMarketDataClient.from_env()
     except ProviderNotConfiguredError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     feed = provider.feed
     try:
