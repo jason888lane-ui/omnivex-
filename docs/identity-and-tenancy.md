@@ -48,7 +48,7 @@ claim updates.
 Tenant creation and claim assignment are deliberately not public self-service API
 routes. The first owner must first exist in Firebase Authentication.
 
-1. Apply the database schema and PostgreSQL migrations. Set `OMNIVEX_DATABASE_URL`.
+1. Apply migrations `0001_initial_schema.sql`, `0002_market_data_bars.sql`, and `0003_portfolio_positions.sql`, then apply `postgresql_rls.sql`. Set `OMNIVEX_DATABASE_URL`.
 2. Bootstrap the tenant and its initial active owner membership:
 
 ```bash
