@@ -6,14 +6,30 @@ request body. PostgreSQL RLS is scoped before membership lookup.
 """
 from __future__ import annotations
 
+from datetime import datetime
+from decimal import Decimal
+from uuid import uuid4
+
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .db_models import AuditEvent, Membership, Portfolio, Tenant, new_id
+from .db_models import (
+    AuditEvent,
+    MarketDataBar,
+    Membership,
+    Portfolio,
+    Tenant,
+    new_id,
+)
 
 
 class AuthorizationError(PermissionError):
     """The subject is not an active member of the requested tenant."""
+
+
+class DuplicateMarketDataError(ValueError):
+    """A source observation already exists for this tenant."""
 
 
 def set_tenant_context(session: Session, tenant_id: str) -> None:
@@ -113,4 +129,106 @@ def list_audit_events(
         .where(AuditEvent.tenant_id == tenant_id)
         .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
         .limit(limit)
+    ))
+
+
+def store_market_data_bars(
+    session: Session,
+    *,
+    tenant_id: str,
+    subject: str,
+    source_id: str,
+    source_version: str,
+    bars: list[dict],
+) -> int:
+    """Persist validated source bars and an audit event in one transaction.
+
+    A unique source-observation constraint rejects duplicate ingestion rather than
+    silently overwriting historical observations.
+    """
+    require_active_membership(session, tenant_id, subject)
+    if not bars:
+        raise ValueError("at least one validated market bar is required")
+
+    batch_id = str(uuid4())
+    rows = []
+    symbols: set[str] = set()
+    for bar in bars:
+        symbol = str(bar["symbol"]).strip().upper()
+        symbols.add(symbol)
+        rows.append(MarketDataBar(
+            tenant_id=tenant_id,
+            source_id=source_id,
+            source_version=source_version,
+            symbol=symbol,
+            interval=bar["interval"],
+            currency=bar["currency"],
+            adjustment_basis=bar["adjustment"],
+            observed_at=bar["timestamp"],
+            open=Decimal(str(bar["open"])),
+            high=Decimal(str(bar["high"])),
+            low=Decimal(str(bar["low"])),
+            close=Decimal(str(bar["close"])),
+            volume=Decimal(str(bar["volume"])),
+        ))
+
+    session.add_all(rows)
+    session.add(AuditEvent(
+        tenant_id=tenant_id,
+        actor_subject=subject,
+        action="market_data.ingested",
+        resource_type="market_data_batch",
+        resource_id=batch_id,
+        details={
+            "source_id": source_id,
+            "source_version": source_version,
+            "observations": len(rows),
+            "symbols": sorted(symbols),
+        },
+    ))
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise DuplicateMarketDataError(
+            "one or more market observations already exist for this tenant and source"
+        ) from exc
+
+    return len(rows)
+
+
+def list_market_data_bars(
+    session: Session,
+    *,
+    tenant_id: str,
+    subject: str,
+    symbol: str,
+    interval: str = "1d",
+    start: datetime | None = None,
+    end: datetime | None = None,
+    limit: int = 500,
+) -> list[MarketDataBar]:
+    """Read persisted bars only within the verified tenant context."""
+    require_active_membership(session, tenant_id, subject)
+    if not 1 <= limit <= 5000:
+        raise ValueError("limit must be between 1 and 5000")
+    if start is not None and start.tzinfo is None:
+        raise ValueError("start must be timezone-aware")
+    if end is not None and end.tzinfo is None:
+        raise ValueError("end must be timezone-aware")
+    if start is not None and end is not None and start >= end:
+        raise ValueError("start must be earlier than end")
+
+    statement = select(MarketDataBar).where(
+        MarketDataBar.tenant_id == tenant_id,
+        MarketDataBar.symbol == symbol.strip().upper(),
+        MarketDataBar.interval == interval,
+    )
+    if start is not None:
+        statement = statement.where(MarketDataBar.observed_at >= start)
+    if end is not None:
+        statement = statement.where(MarketDataBar.observed_at < end)
+
+    return list(session.scalars(
+        statement.order_by(MarketDataBar.observed_at.asc()).limit(limit)
     ))
