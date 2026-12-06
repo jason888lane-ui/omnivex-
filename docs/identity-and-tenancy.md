@@ -91,8 +91,8 @@ Use a dedicated non-owner PostgreSQL application role without `BYPASSRLS`. The
 transaction-local tenant setting must be set from the verified claim before tenant
 queries. Do not use a superuser, table owner, or migration role for normal API traffic.
 
-The private browser workspace currently supports listing and creating portfolio
-records. Research APIs include historical analytics, mean-variance optimization,
+The private browser workspace currently supports listing and creating portfolios,
+recording manual long-only positions, and viewing valuations from stored raw daily prices. Research APIs include historical analytics, mean-variance optimization,
 fixed-allocation backtesting, risk evaluation, market-data validation/ingestion, and
 the optional Alpaca market-data synchronization endpoint. All of these are research
 or data operations; broker order execution remains disabled.
