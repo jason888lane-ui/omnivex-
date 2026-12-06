@@ -674,6 +674,8 @@ def record_agent_recommendation(
     history_start: str,
     history_end: str,
     recommendation: dict,
+    snapshot_id: str,
+    risk_decision: dict,
 ) -> str:
     """Append an audit record for a generated research recommendation."""
     require_active_membership(session, tenant_id, subject)
@@ -696,6 +698,8 @@ def record_agent_recommendation(
             "volatility": optimization["volatility"],
             "risk_aversion": recommendation["constraints"]["risk_aversion"],
             "optimizer_converged": optimization["converged"],
+            "snapshot_id": snapshot_id,
+            "sentinel": risk_decision,
         },
     )
     session.add(event)
