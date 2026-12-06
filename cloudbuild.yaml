@@ -8,6 +8,7 @@ substitutions:
   _INSTANCE_CONNECTION_NAME: ""
   _MIGRATION_DB_SECRET_NAME: omnivex-migration-database-url
   _RUNTIME_DB_SECRET_NAME: omnivex-runtime-database-url
+  _RUNTIME_DB_ROLE: omnivex_app
   _OIDC_ISSUER: ""
   _OIDC_AUDIENCE: ""
   _OIDC_JWKS_URI: ""
@@ -38,6 +39,7 @@ steps:
         if [[ -z "${_MIGRATION_SERVICE_ACCOUNT}" ]]; then echo "Set _MIGRATION_SERVICE_ACCOUNT"; exit 1; fi
         if [[ -z "${_INSTANCE_CONNECTION_NAME}" ]]; then echo "Set _INSTANCE_CONNECTION_NAME"; exit 1; fi
         if [[ -z "${_MIGRATION_DB_SECRET_NAME}" ]]; then echo "Set _MIGRATION_DB_SECRET_NAME"; exit 1; fi
+        if [[ -z "${_RUNTIME_DB_ROLE}" ]]; then echo "Set _RUNTIME_DB_ROLE"; exit 1; fi
         IMAGE="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/omnivex-api:$BUILD_ID"
         gcloud run jobs deploy "${_MIGRATION_JOB}" \
           --image "$$IMAGE" \
