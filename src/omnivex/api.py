@@ -1,15 +1,16 @@
 """Read-only OMNIVEX API. No brokerage or order execution routes exist."""
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 
 from . import __version__
 from .agents import aggressive_allocation, passive_allocation
-from .models import Allocation, PortfolioSnapshot, RiskLimits
+from .auth import Principal, get_current_principal
+from .models import Allocation, PortfolioSnapshot
 from .risk import DEFAULT_LIMITS, evaluate_allocation
 
 app = FastAPI(
     title="OMNIVEX",
     version=__version__,
-    description="Quantitative research and risk evaluation API. Live trading is disabled.",
+    description="Authenticated quantitative research API. Live trading is disabled.",
 )
 
 
@@ -20,14 +21,26 @@ def health() -> dict[str, str]:
 
 @app.get("/strategies")
 def strategies() -> dict[str, Allocation]:
+    """Public strategy specifications contain no customer portfolio data."""
     return {
         "aggressive": aggressive_allocation(),
         "passive": passive_allocation(),
     }
 
 
-@app.post("/risk/evaluate")
-def risk_evaluate(snapshot: PortfolioSnapshot, strategy: str = "passive") -> dict:
+@app.get("/v1/me")
+def me(principal: Principal = Depends(get_current_principal)) -> dict[str, str]:
+    """Return verified identity and tenant context, never credentials."""
+    return {"subject": principal.subject, "tenant_id": principal.tenant_id}
+
+
+@app.post("/v1/risk/evaluate")
+def risk_evaluate(
+    snapshot: PortfolioSnapshot,
+    strategy: str = "passive",
+    principal: Principal = Depends(get_current_principal),
+) -> dict:
+    """Evaluate caller-supplied portfolio data inside the verified tenant context."""
     proposals = {
         "aggressive": aggressive_allocation,
         "passive": passive_allocation,
@@ -36,4 +49,9 @@ def risk_evaluate(snapshot: PortfolioSnapshot, strategy: str = "passive") -> dic
         raise HTTPException(status_code=422, detail="Unknown strategy")
     allocation = proposals[strategy]()
     decision = evaluate_allocation(allocation, snapshot, DEFAULT_LIMITS)
-    return {"allocation": allocation, "risk": decision, "execution": "disabled"}
+    return {
+        "tenant_id": principal.tenant_id,
+        "allocation": allocation,
+        "risk": decision,
+        "execution": "disabled",
+    }
