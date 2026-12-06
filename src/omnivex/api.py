@@ -515,7 +515,9 @@ def fetch_alpaca_market_data(
     principal: Principal = Depends(get_authorized_principal),
     session: Session = Depends(get_session),
 ) -> dict:
-    """Fetch, validate, and persist historical Alpaca equity bars using data-only credentials."""
+    """Fetch, validate, and persist historical Alpaca equity bars using server-side market-data credentials."""
+    if not 1 <= limit <= 5000:
+        raise HTTPException(status_code=422, detail="limit must be between 1 and 5000")
     try:
         provider = AlpacaMarketDataClient.from_env()
     except ProviderNotConfiguredError as exc:
