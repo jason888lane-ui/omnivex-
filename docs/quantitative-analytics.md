@@ -14,6 +14,24 @@ Metrics:
 - Maximum peak-to-trough drawdown.
 - Annualized sample covariance and pairwise correlation matrices.
 - Portfolio equity curve and period returns for charting.
+- Historical 95% value-at-risk (VaR) and conditional value-at-risk (CVaR /
+  expected shortfall) when at least 20 portfolio return observations are supplied.
+
+## Tail-risk methodology
+
+`omnivex.tail_risk.calculate_tail_risk` calculates empirical loss quantiles from
+portfolio returns. Losses are represented as negative returns. VaR is the linearly
+interpolated empirical confidence quantile. CVaR averages the worst
+`(1 - confidence_level)` fraction of observations, using fractional observation
+weights so small samples do not silently round the tail size to zero or one full row.
+The report also includes compounded peak-to-trough drawdown.
+
+The software requires at least 20 return observations for this calculation. This is
+only a minimum input guard. It is not a claim that 20 observations are sufficient for
+reliable risk estimation. A production model needs a longer representative history,
+tail-event coverage, out-of-sample validation, sensitivity analysis, and stress tests.
+VaR and CVaR are historical sample statistics, not forecasts, guarantees, or
+broker-enforced loss limits.
 
 ## Input contract
 
