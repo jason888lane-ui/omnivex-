@@ -233,6 +233,7 @@ def test_historical_analytics_requires_active_membership_and_returns_metrics():
         assert body["tenant_id"] == "tenant-alpha"
         assert body["observations"] == 3
         assert "annualized_volatility" in body
+        assert body["historical_tail_risk_95"] is None
         assert body["execution"] == "disabled"
     finally:
         clear_overrides()
@@ -248,5 +249,43 @@ def test_historical_analytics_rejects_invalid_weights():
             json={"prices": {"AAA": [100, 101, 102]}, "weights": {"AAA": 0.5}},
         )
         assert response.status_code == 422
+    finally:
+        clear_overrides()
+
+
+def test_optimizer_endpoint_requires_authentication():
+    response = client.post(
+        "/v1/optimization/mean-variance",
+        json={
+            "expected_returns": {"AAA": 0.10},
+            "covariance": {"AAA": {"AAA": 0.04}},
+        },
+    )
+    assert response.status_code == 401
+
+
+def test_optimizer_endpoint_requires_membership_and_keeps_execution_disabled():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        response = client.post(
+            "/v1/optimization/mean-variance",
+            json={
+                "expected_returns": {"AAA": 0.12, "BBB": 0.08},
+                "covariance": {
+                    "AAA": {"AAA": 0.04, "BBB": 0.01},
+                    "BBB": {"AAA": 0.01, "BBB": 0.03},
+                },
+                "max_asset_weight": 0.50,
+                "min_cash_weight": 0.10,
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        weights = body["optimization"]["weights"]
+        cash = body["optimization"]["cash_weight"]
+        assert sum(weights.values()) + cash == pytest.approx(1.0)
+        assert body["execution"] == "disabled"
     finally:
         clear_overrides()
