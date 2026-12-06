@@ -1,4 +1,4 @@
-# Quantitative Analytics
+# Quantitative Analytics and Portfolio Optimization
 
 ## Historical portfolio analytics
 
@@ -33,6 +33,24 @@ tail-event coverage, out-of-sample validation, sensitivity analysis, and stress 
 VaR and CVaR are historical sample statistics, not forecasts, guarantees, or
 broker-enforced loss limits.
 
+## Mean-variance optimizer
+
+`omnivex.optimizer.optimize_mean_variance` maximizes
+
+`expected_return' * weights - risk_aversion * weights' * covariance * weights`
+
+subject to long-only weights, a maximum per-asset weight, and a minimum cash reserve.
+The covariance matrix must be complete, symmetric, finite, and positive semidefinite.
+The optimizer uses projected gradient ascent and reports convergence, objective value,
+expected return, volatility, and resulting cash weight.
+
+The optimizer does not estimate expected returns or covariance. These inputs must come
+from independently validated data and models. Its output is a research allocation,
+not an order or a promise of future performance. It is not yet benchmarked against a
+production-grade solver or walk-forward test set.
+
+Authenticated API route: `POST /v1/optimization/mean-variance`.
+
 ## Input contract
 
 All asset series must contain the same number of at least three finite, positive prices.
@@ -53,6 +71,7 @@ will make money or that an allocation is suitable for a particular investor.
 1. Add licensed, timestamped market-data adapters with source and adjustment metadata.
 2. Add PostgreSQL integration tests with RLS enabled and a non-owner application role.
 3. Add independent model validation, walk-forward evaluation, and out-of-sample reports.
-4. Add operational monitoring, key rotation, rate limits, backups, and incident runbooks.
-5. Keep broker execution disabled until explicit authorization, order idempotency,
+4. Benchmark the optimizer against a trusted classical solver and stress its numerical edge cases.
+5. Add operational monitoring, key rotation, rate limits, backups, and incident runbooks.
+6. Keep broker execution disabled until explicit authorization, order idempotency,
    reconciliation, kill switches, and independent security review are complete.
