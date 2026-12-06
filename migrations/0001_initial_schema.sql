@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS portfolio_snapshots (
     net_asset_value numeric(24, 8) NOT NULL,
     peak_value numeric(24, 8) NOT NULL,
     cash_value numeric(24, 8) NOT NULL,
-    holdings jsonb NOT NULL DEFAULT '{}'::jsonb,
+    holdings json NOT NULL DEFAULT '{}'::json,
     captured_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT fk_snapshot_tenant_portfolio
         FOREIGN KEY (tenant_id, portfolio_id)
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS audit_events (
     action varchar(80) NOT NULL,
     resource_type varchar(80) NOT NULL,
     resource_id varchar(128) NOT NULL,
-    details jsonb NOT NULL DEFAULT '{}'::jsonb,
+    details json NOT NULL DEFAULT '{}'::json,
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS ix_audit_tenant_created
