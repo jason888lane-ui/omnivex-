@@ -1,0 +1,277 @@
+import * as THREE from "three";
+import "./style.css";
+
+type Allocation = {
+  strategy: "aggressive" | "passive";
+  weights: Record<string, number>;
+  cash_weight: number;
+  rationale: string;
+};
+
+type StrategyResponse = {
+  aggressive: Allocation;
+  passive: Allocation;
+};
+
+const $ = <T extends HTMLElement>(id: string) => {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`Missing required element: ${id}`);
+  return element as T;
+};
+
+const apiStatus = $("api-status");
+const sceneRoot = $("scene");
+const sceneError = $("scene-error");
+const strategyName = $("strategy-name");
+const rationale = $("strategy-rationale");
+const sceneTitle = $("scene-title");
+const assetName = $("asset-name");
+const assetWeight = $("asset-weight");
+const assetDescription = $("asset-description");
+const allocationList = $("allocation-list");
+const passiveButton = $("passive-mode") as HTMLButtonElement;
+const aggressiveButton = $("aggressive-mode") as HTMLButtonElement;
+
+const labels: Record<string, string> = {
+  broad_equity: "Broad equity",
+  growth_equity: "Growth equity",
+  bitcoin: "Bitcoin",
+  broad_bonds: "Broad bonds",
+  international_equity: "International equity",
+  __cash__: "Cash reserve"
+};
+
+let profiles: StrategyResponse | null = null;
+let activeStrategy: "passive" | "aggressive" = "passive";
+let selectedAsset = "__overview__";
+let renderer: THREE.WebGLRenderer | null = null;
+let scene: THREE.Scene | null = null;
+let camera: THREE.PerspectiveCamera | null = null;
+let orbit: THREE.Group | null = null;
+let raycaster: THREE.Raycaster | null = null;
+let pointer: THREE.Vector2 | null = null;
+let nodes: THREE.Mesh[] = [];
+let dragging = false;
+let lastX = 0;
+let lastY = 0;
+
+function readable(symbol: string): string {
+  return labels[symbol] ?? symbol.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function currentAllocation(): Allocation | null {
+  return profiles?.[activeStrategy] ?? null;
+}
+
+function renderAllocationList(allocation: Allocation): void {
+  const entries = Object.entries(allocation.weights).map(([symbol, weight]) => [symbol, weight] as const);
+  entries.push(["__cash__", allocation.cash_weight]);
+  allocationList.replaceChildren();
+  for (const [symbol, weight] of entries.sort((a, b) => b[1] - a[1])) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "allocation-row";
+    row.innerHTML = `<span class="allocation-name"></span><span class="allocation-bar"><i></i></span><strong></strong>`;
+    row.querySelector(".allocation-name")!.textContent = readable(symbol);
+    (row.querySelector(".allocation-bar i") as HTMLElement).style.width = `${weight * 100}%`;
+    row.querySelector("strong")!.textContent = `${(weight * 100).toFixed(1)}%`;
+    row.addEventListener("click", () => selectAsset(symbol));
+    allocationList.append(row);
+  }
+}
+
+function selectAsset(symbol: string): void {
+  const allocation = currentAllocation();
+  if (!allocation) return;
+  selectedAsset = symbol;
+  const weight = symbol === "__overview__" ? 1 : symbol === "__cash__" ? allocation.cash_weight : allocation.weights[symbol] ?? 0;
+  assetName.textContent = symbol === "__overview__" ? "Portfolio overview" : readable(symbol);
+  assetWeight.textContent = `${(weight * 100).toFixed(1)}%`;
+  assetDescription.textContent = symbol === "__overview__"
+    ? allocation.rationale
+    : `${readable(symbol)} represents ${(weight * 100).toFixed(1)}% of this research allocation. This is a target model weight, not a current holding or trade instruction.`;
+  nodes.forEach(node => {
+    const key = String(node.userData?.symbol ?? "");
+    const selected = key === symbol;
+    const material = node.material as THREE.MeshStandardMaterial;
+    material.emissiveIntensity = selected ? 0.9 : 0.25;
+    node.scale.setScalar(selected ? 1.18 : 1);
+  });
+}
+
+function disposeScene(): void {
+  if (!orbit) return;
+  orbit.traverse(object => {
+    if (object instanceof THREE.Mesh) {
+      object.geometry.dispose();
+      const material = object.material;
+      if (Array.isArray(material)) material.forEach(item => item.dispose());
+      else material.dispose();
+    }
+  });
+  orbit.clear();
+  nodes = [];
+}
+
+function buildScene(allocation: Allocation): void {
+  if (!scene || !orbit) return;
+  disposeScene();
+  const entries = Object.entries(allocation.weights);
+  entries.push(["__cash__", allocation.cash_weight]);
+  const count = entries.length;
+  const palette = [0x68d5c1, 0x7898ff, 0xc29aff, 0xf1bd72, 0x6eb5e8, 0xb6c4d8];
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(3.15, 0.012, 8, 120),
+    new THREE.MeshBasicMaterial({ color: 0x38516b, transparent: true, opacity: 0.65 })
+  );
+  ring.rotation.x = Math.PI / 2.2;
+  orbit.add(ring);
+
+  entries.forEach(([symbol, weight], index) => {
+    const angle = (index / count) * Math.PI * 2 - Math.PI / 2;
+    const radius = 2.25 + Math.min(weight, 0.6) * 1.15;
+    const y = Math.sin(index * 1.7) * 0.65;
+    const position = new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+    const color = palette[index % palette.length];
+    const sphere = new THREE.Mesh(
+      new THREE.SphereGeometry(0.17 + weight * 0.42, 32, 24),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, metalness: 0.35, roughness: 0.28 })
+    );
+    sphere.position.copy(position);
+    sphere.userData.symbol = symbol;
+    sphere.userData.weight = weight;
+    orbit!.add(sphere);
+    nodes.push(sphere);
+
+    const connector = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), position]),
+      new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.32 })
+    );
+    orbit!.add(connector);
+  });
+  selectAsset(selectedAsset === "__overview__" ? "__overview__" : selectedAsset);
+}
+
+function initScene(): void {
+  try {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b101b);
+    camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+    camera.position.set(0, 2.2, 8.7);
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(sceneRoot.clientWidth, sceneRoot.clientHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    sceneRoot.append(renderer.domElement);
+    orbit = new THREE.Group();
+    scene.add(orbit);
+    raycaster = new THREE.Raycaster();
+    pointer = new THREE.Vector2();
+    scene.add(new THREE.AmbientLight(0xffffff, 1.25));
+    const keyLight = new THREE.PointLight(0x9cbcff, 35);
+    keyLight.position.set(4, 5, 6);
+    scene.add(keyLight);
+    const rimLight = new THREE.PointLight(0x4bcab5, 18);
+    rimLight.position.set(-5, -2, -4);
+    scene.add(rimLight);
+
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.55, 48, 36),
+      new THREE.MeshPhysicalMaterial({ color: 0x182d42, emissive: 0x143e51, emissiveIntensity: 0.55, metalness: 0.7, roughness: 0.18, clearcoat: 1 })
+    );
+    orbit.add(core);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.83, 0.012, 8, 96),
+      new THREE.MeshBasicMaterial({ color: 0x68d5c1, transparent: true, opacity: 0.75 })
+    );
+    halo.rotation.x = Math.PI / 2;
+    orbit.add(halo);
+
+    renderer.domElement.addEventListener("pointerdown", event => {
+      dragging = true;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      renderer?.domElement.setPointerCapture(event.pointerId);
+    });
+    renderer.domElement.addEventListener("pointerup", () => { dragging = false; });
+    renderer.domElement.addEventListener("pointermove", event => {
+      if (!dragging || !orbit) return;
+      orbit.rotation.y += (event.clientX - lastX) * 0.006;
+      orbit.rotation.x += (event.clientY - lastY) * 0.004;
+      lastX = event.clientX;
+      lastY = event.clientY;
+    });
+    renderer.domElement.addEventListener("wheel", event => {
+      if (!camera) return;
+      camera.position.z = THREE.MathUtils.clamp(camera.position.z + event.deltaY * 0.008, 5.5, 13);
+    }, { passive: true });
+    renderer.domElement.addEventListener("click", event => {
+      if (!renderer || !camera || !raycaster || !pointer) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObjects(nodes, false)[0];
+      if (hit) selectAsset(String(hit.object.userData.symbol));
+    });
+
+    const resize = () => {
+      if (!renderer || !camera) return;
+      const width = sceneRoot.clientWidth;
+      const height = sceneRoot.clientHeight;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height);
+    };
+    window.addEventListener("resize", resize);
+    const animate = () => {
+      requestAnimationFrame(animate);
+      if (orbit && !dragging) orbit.rotation.y += 0.0018;
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    };
+    animate();
+  } catch {
+    sceneError.hidden = false;
+    sceneRoot.classList.add("scene-unavailable");
+  }
+}
+
+function renderProfile(): void {
+  const allocation = currentAllocation();
+  if (!allocation) return;
+  activeStrategy = allocation.strategy;
+  passiveButton.classList.toggle("active", activeStrategy === "passive");
+  aggressiveButton.classList.toggle("active", activeStrategy === "aggressive");
+  sceneTitle.textContent = activeStrategy === "passive" ? "Passive architecture" : "Aggressive architecture";
+  strategyName.textContent = activeStrategy === "passive" ? "Passive strategy" : "Aggressive strategy";
+  rationale.textContent = allocation.rationale;
+  renderAllocationList(allocation);
+  selectedAsset = "__overview__";
+  selectAsset("__overview__");
+  buildScene(allocation);
+}
+
+async function loadStrategies(): Promise<void> {
+  try {
+    const response = await fetch("/strategies", { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`API returned ${response.status}`);
+    profiles = await response.json() as StrategyResponse;
+    apiStatus.textContent = "API CONNECTED";
+    apiStatus.classList.add("connected");
+    renderProfile();
+  } catch {
+    apiStatus.textContent = "API UNAVAILABLE";
+    apiStatus.classList.remove("connected");
+    strategyName.textContent = "API connection required";
+    rationale.textContent = "Start the OMNIVEX API on port 8000, then refresh this console. No sample or fabricated market data is shown.";
+    allocationList.innerHTML = '<p class="muted">No strategy data received.</p>';
+    assetName.textContent = "Awaiting API";
+    assetWeight.textContent = "—";
+    assetDescription.textContent = "This console deliberately avoids displaying invented allocations or prices.";
+  }
+}
+
+passiveButton.addEventListener("click", () => { if (profiles) { activeStrategy = "passive"; renderProfile(); } });
+aggressiveButton.addEventListener("click", () => { if (profiles) { activeStrategy = "aggressive"; renderProfile(); } });
+initScene();
+void loadStrategies();
