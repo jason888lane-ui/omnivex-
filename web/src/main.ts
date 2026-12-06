@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { firebaseConfigured, getCurrentIdToken, observeAuth, signInWithGoogle, signOutCurrentUser } from "./auth";
 
-const apiBase = (import.meta.env.VITE_OMNIVEX_API_BASE_URL ?? "").replace(/\\/$/, "");
+const apiBase = (import.meta.env.VITE_OMNIVEX_API_BASE_URL ?? "").replace(/\/$/, "");
 const apiUrl = (path: string) => `${apiBase}${path}`;
 import "./style.css";
 
