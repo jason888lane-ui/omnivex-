@@ -860,3 +860,15 @@ def test_regular_member_cannot_anchor_merkle_root(monkeypatch):
         assert response.status_code == 403
     finally:
         clear_overrides()
+
+
+def test_health_readiness_checks_database_and_liveness_is_independent():
+    live = client.get("/health/live")
+    ready = client.get("/health/ready")
+    legacy = client.get("/health")
+
+    assert live.status_code == 200
+    assert live.json()["status"] == "alive"
+    assert ready.status_code == 200
+    assert ready.json()["database"] == "connected"
+    assert legacy.status_code == 200
