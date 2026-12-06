@@ -1,5 +1,5 @@
 -- OMNIVEX PostgreSQL row-level security baseline.
--- Apply after creating tables from src/omnivex/db_models.py (Alembic migration).
+-- Apply after migrations 0001_initial_schema.sql, 0002_market_data_bars.sql, and 0003_portfolio_positions.sql.
 -- The application must set this transaction-local variable from verified membership:
 --   SELECT set_config('omnivex.tenant_id', :tenant_id, true);
 -- Never set it from an untrusted request field.
