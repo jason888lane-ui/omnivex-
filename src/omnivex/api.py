@@ -297,6 +297,7 @@ def portfolio_agent_recommendation(
         portfolio_snapshot,
         DEFAULT_LIMITS,
         current_weights={**current_weights, "__cash__": valuation["cash_weight"]},
+        optimizer_converged=recommendation["optimization"]["converged"],
     )
     risk_payload = risk_decision.model_dump()
     recommendation["sentinel"] = risk_payload
