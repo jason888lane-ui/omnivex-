@@ -103,7 +103,7 @@ Authenticated API route: `POST /v1/backtests/fixed-allocation`.
 ## Aggressive and passive research agents
 
 `GET /v1/portfolios/{portfolio_id}/recommendations/{strategy}` creates a research-only
-allocation from at least 60 aligned adjusted daily prices stored for the tenant's
+allocation from at least 252 aligned adjusted daily prices stored for the tenant's
 portfolio. All symbols must use one market-data source. The agents use annualized
 arithmetic mean daily returns and sample covariance in the long-only mean-variance
 optimizer. The aggressive profile uses risk aversion 1.0, a 55% per-asset cap, and a
