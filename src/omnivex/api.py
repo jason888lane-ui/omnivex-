@@ -11,6 +11,7 @@ from .agents import aggressive_allocation, passive_allocation
 from .auth import Principal, get_current_principal
 from .database import get_session
 from .models import Allocation, PortfolioSnapshot
+from .optimizer import optimize_mean_variance, optimization_result_dict
 from .repositories import (
     AuthorizationError,
     create_portfolio,
@@ -33,6 +34,17 @@ class AnalyticsRequest(BaseModel):
     weights: dict[str, float] = Field(min_length=1, max_length=30)
     cash_weight: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
     annual_risk_free_rate: float = Field(default=0.0, ge=-0.99, le=1.0, allow_inf_nan=False)
+
+
+class OptimizationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_returns: dict[str, Annotated[float, Field(allow_inf_nan=False)]] = Field(min_length=1, max_length=30)
+    covariance: dict[str, dict[str, Annotated[float, Field(allow_inf_nan=False)]]] = Field(min_length=1, max_length=30)
+    risk_aversion: float = Field(default=2.0, gt=0, le=100, allow_inf_nan=False)
+    max_asset_weight: float = Field(default=0.40, gt=0, le=1, allow_inf_nan=False)
+    min_cash_weight: float = Field(default=0.05, ge=0, lt=1, allow_inf_nan=False)
+    annual_risk_free_rate: float = Field(default=0.0, gt=-0.99, le=1.0, allow_inf_nan=False)
+    max_iterations: int = Field(default=10000, ge=1, le=50000)
 
 
 class PortfolioCreate(BaseModel):
@@ -161,6 +173,31 @@ def historical_analytics(
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"tenant_id": principal.tenant_id, **result, "execution": "disabled"}
+
+
+@app.post("/v1/optimization/mean-variance")
+def mean_variance_optimization(
+    request: OptimizationRequest,
+    principal: Principal = Depends(get_authorized_principal),
+) -> dict:
+    """Optimize a research allocation from caller-supplied annualized inputs."""
+    try:
+        result = optimize_mean_variance(
+            request.expected_returns,
+            request.covariance,
+            risk_aversion=request.risk_aversion,
+            max_asset_weight=request.max_asset_weight,
+            min_cash_weight=request.min_cash_weight,
+            annual_risk_free_rate=request.annual_risk_free_rate,
+            max_iterations=request.max_iterations,
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "tenant_id": principal.tenant_id,
+        "optimization": optimization_result_dict(result),
+        "execution": "disabled",
+    }
 
 
 @app.post("/v1/risk/evaluate")
