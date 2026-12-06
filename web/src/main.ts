@@ -384,7 +384,7 @@ async function loadPrivatePortfolios(): Promise<void> {
         return;
       }
       syncButton.disabled = true;
-      portfolioMessage.textContent = "Syncing stored market prices from Alpaca…";
+      portfolioMessage.textContent = "Syncing raw valuation prices and adjusted research history from Alpaca…";
       try {
         const positionsResponse = await fetch(
           apiUrl(`/v1/portfolios/${encodeURIComponent(portfolio.id)}/positions`),
@@ -395,25 +395,27 @@ async function loadPrivatePortfolios(): Promise<void> {
         if (positions.length === 0) throw new Error("Add a position before syncing market prices.");
 
         const now = new Date();
-        const start = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000);
-        const params = new URLSearchParams({
-          start: start.toISOString(),
-          end: now.toISOString(),
-          timeframe: "1Day",
-          limit: "1000"
-        });
-
+        const start = new Date(now.getTime() - 400 * 24 * 60 * 60 * 1000);
         for (const position of positions) {
-          const response = await fetch(
-            apiUrl(`/v1/market-data/providers/alpaca/${encodeURIComponent(position.symbol)}/sync?${params.toString()}`),
-            {
-              method: "POST",
-              headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+          for (const adjustment of ["raw", "all"]) {
+            const params = new URLSearchParams({
+              start: start.toISOString(),
+              end: now.toISOString(),
+              timeframe: "1Day",
+              limit: "1000",
+              adjustment
+            });
+            const response = await fetch(
+              apiUrl(`/v1/market-data/providers/alpaca/${encodeURIComponent(position.symbol)}/sync?${params.toString()}`),
+              {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+              }
+            );
+            if (!response.ok) {
+              const body = await response.json().catch(() => ({})) as { detail?: string };
+              throw new Error(body.detail ?? `Price sync failed for ${position.symbol} (${response.status}).`);
             }
-          );
-          if (!response.ok) {
-            const body = await response.json().catch(() => ({})) as { detail?: string };
-            throw new Error(body.detail ?? `Price sync failed for ${position.symbol} (${response.status}).`);
           }
         }
 
@@ -425,6 +427,82 @@ async function loadPrivatePortfolios(): Promise<void> {
         syncButton.disabled = false;
       }
     });
+
+    const recommendationActions = document.createElement("div");
+    recommendationActions.className = "recommendation-actions";
+    const recommendationPanel = document.createElement("div");
+    recommendationPanel.className = "recommendation-panel";
+    recommendationPanel.setAttribute("aria-live", "polite");
+
+    for (const strategy of ["aggressive", "passive"] as const) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "account-button";
+      button.textContent = strategy === "aggressive" ? "RUN AGGRESSIVE AGENT" : "RUN PASSIVE AGENT";
+      button.addEventListener("click", async () => {
+        const token = await getCurrentIdToken();
+        if (!token) {
+          portfolioMessage.textContent = "Sign in before requesting a recommendation.";
+          return;
+        }
+        button.disabled = true;
+        recommendationPanel.textContent = `Calculating ${strategy} research allocation…`;
+        try {
+          const response = await fetch(
+            apiUrl(`/v1/portfolios/${encodeURIComponent(portfolio.id)}/recommendations/${strategy}`),
+            { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }
+          );
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({})) as { detail?: string };
+            throw new Error(body.detail ?? `Recommendation failed (${response.status}).`);
+          }
+          const data = await response.json() as {
+            audit_event_id: string;
+            history: { observations: number };
+            recommendation: {
+              strategy: string;
+              recommended_weights: Record<string, number>;
+              recommended_cash_weight: number;
+              optimization: {
+                expected_return: number;
+                volatility: number;
+                sharpe_ratio: number | null;
+                converged: boolean;
+              };
+              sentinel: { approved: boolean; violations: string[]; observed_drawdown: number; requested_turnover: number };
+            };
+          };
+          const result = data.recommendation;
+          recommendationPanel.replaceChildren();
+          const title = document.createElement("strong");
+          title.textContent = `${result.strategy.toUpperCase()} RESEARCH ALLOCATION`;
+          const metrics = document.createElement("p");
+          metrics.textContent = `Historical expected return ${(result.optimization.expected_return * 100).toFixed(1)}% · Volatility ${(result.optimization.volatility * 100).toFixed(1)}% · ${data.history.observations} daily prices`;
+          const weights = document.createElement("ul");
+          for (const [symbol, weight] of Object.entries(result.recommended_weights)) {
+            const row = document.createElement("li");
+            row.textContent = `${symbol}: ${(weight * 100).toFixed(1)}%`;
+            weights.append(row);
+          }
+          const cash = document.createElement("p");
+          cash.textContent = `Cash reserve: ${(result.recommended_cash_weight * 100).toFixed(1)}%`;
+          const sentinel = document.createElement("p");
+          sentinel.textContent = result.sentinel.approved
+            ? `SENTINEL: proposal passed configured risk checks · observed drawdown ${(result.sentinel.observed_drawdown * 100).toFixed(1)}%`
+            : `SENTINEL: proposal blocked · ${result.sentinel.violations.join(", ")}`;
+          const audit = document.createElement("small");
+          audit.textContent = `Audit record: ${data.audit_event_id}`;
+          const disclaimer = document.createElement("p");
+          disclaimer.textContent = "Historical research only. No trade or order was submitted.";
+          recommendationPanel.append(title, metrics, weights, cash, sentinel, audit, disclaimer);
+        } catch (error) {
+          recommendationPanel.textContent = error instanceof Error ? error.message : "Recommendation failed.";
+        } finally {
+          button.disabled = false;
+        }
+      });
+      recommendationActions.append(button);
+    }
 
     const positionsHeading = document.createElement("span");
     positionsHeading.className = "positions-heading";
@@ -482,7 +560,7 @@ async function loadPrivatePortfolios(): Promise<void> {
       }
     });
 
-    item.append(heading, positionForm, syncButton, positionsHeading, positionsList, valuationText);
+    item.append(heading, positionForm, syncButton, recommendationActions, recommendationPanel, positionsHeading, positionsList, valuationText);
     portfolioList.append(item);
     void loadPortfolioDetails(portfolio.id, positionsList, valuationText).catch(error => {
       valuationText.textContent = error instanceof Error ? error.message : "Unable to load portfolio valuation.";
