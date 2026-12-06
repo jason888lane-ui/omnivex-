@@ -39,7 +39,7 @@ Private API routes require RS256 Bearer JWT verification. Configure the Firebase
 Every private route requires an active database membership. Portfolio, audit, and market-data operations are tenant-scoped. PostgreSQL RLS scripts are under `migrations/`; production isolation is not certified until those policies are deployed and tested using a dedicated non-owner role.
 
 ## Portfolio persistence foundation
-SQLAlchemy models and tenant-scoped repository functions are available for tenants, memberships, portfolios, portfolio snapshots, audit events, and immutable market-data bars. See [persistence and tenant isolation](docs/persistence-and-tenancy.md).
+SQLAlchemy models and tenant-scoped repository functions are available for tenants, memberships, portfolios, portfolio positions, portfolio snapshots, audit events, and immutable market-data bars. See [persistence and tenant isolation](docs/persistence-and-tenancy.md).
 
 Local development defaults to SQLite. Production requires PostgreSQL, deployed schema and RLS policies, a dedicated application role, integration tests, and operational secret management.
 
@@ -48,7 +48,8 @@ Local development defaults to SQLite. Production requires PostgreSQL, deployed s
 - Deterministic portfolio allocation normalization.
 - Concentration, drawdown, turnover, and cash-reserve checks.
 - Input validation for non-finite and invalid financial values.
-- Authenticated tenant-scoped portfolio and audit APIs.
+- Authenticated tenant-scoped portfolio, position, and audit APIs.
+- Manual long-only position tracking with cash balances, audited upserts, and portfolio valuation from stored raw daily bars.
 - Historical analytics from caller-supplied aligned price series.
 - Annualized return and volatility, Sharpe ratio, drawdown, covariance, and correlation.
 - Historical 95% VaR and CVaR/expected shortfall when at least 20 return observations are available.
