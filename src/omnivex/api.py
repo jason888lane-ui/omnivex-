@@ -383,7 +383,7 @@ def get_market_data(
 
 
 
-@app.get("/v1/market-data/providers/alpaca/{symbol}")
+@app.post("/v1/market-data/providers/alpaca/{symbol}/sync")
 def fetch_alpaca_market_data(
     symbol: str,
     start: datetime,
