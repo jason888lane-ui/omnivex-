@@ -14,6 +14,7 @@ def test_analytics_calculates_consistent_return_metrics():
     assert result["max_drawdown"] == pytest.approx(0.0)
     assert result["annualized_volatility"] == pytest.approx(0.0, abs=1e-10)
     assert result["sharpe_ratio"] is None
+    assert result["historical_tail_risk_95"] is None
 
 
 def test_analytics_enforces_weight_sum():
@@ -51,3 +52,14 @@ def test_analytics_supports_cash_and_risk_free_rate():
     )
     assert result["cash_weight"] == pytest.approx(0.4)
     assert len(result["portfolio_returns"]) == 2
+
+
+def test_analytics_includes_tail_risk_after_minimum_history():
+    prices = [100.0]
+    for daily_return in [0.001] * 19 + [-0.10]:
+        prices.append(prices[-1] * (1 + daily_return))
+
+    result = analyze_portfolio({"AAA": prices}, {"AAA": 1.0})
+
+    assert result["historical_tail_risk_95"]["observations"] == 20
+    assert result["historical_tail_risk_95"]["conditional_value_at_risk"] == pytest.approx(0.10)
