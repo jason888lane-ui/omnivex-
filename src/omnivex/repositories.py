@@ -22,6 +22,7 @@ from .db_models import (
     Membership,
     Portfolio,
     PortfolioPosition,
+    PortfolioSnapshot as PortfolioSnapshotRow,
     Tenant,
     new_id,
 )
@@ -547,4 +548,233 @@ def calculate_portfolio_valuation(
         "cash_weight": cash_weight,
         "positions": priced,
         "valuation_as_of": now.astimezone(timezone.utc).isoformat(),
+    }
+
+
+def get_portfolio_price_history(
+    session: Session,
+    *,
+    tenant_id: str,
+    subject: str,
+    portfolio_id: str,
+    limit: int = 504,
+    minimum_observations: int = 252,
+) -> dict:
+    """Return aligned split-and-dividend-adjusted daily histories from one source."""
+    require_active_membership(session, tenant_id, subject)
+    if not 252 <= limit <= 2000:
+        raise ValueError("history limit must be between 252 and 2000")
+    if minimum_observations < 252 or minimum_observations > limit:
+        raise ValueError("minimum observations must be between 252 and the history limit")
+
+    portfolio = session.scalar(
+        select(Portfolio).where(
+            Portfolio.tenant_id == tenant_id,
+            Portfolio.id == portfolio_id,
+        )
+    )
+    if portfolio is None:
+        raise ValueError("portfolio not found")
+
+    positions = list(session.scalars(
+        select(PortfolioPosition)
+        .where(
+            PortfolioPosition.tenant_id == tenant_id,
+            PortfolioPosition.portfolio_id == portfolio_id,
+        )
+        .order_by(PortfolioPosition.symbol)
+    ))
+    if not positions:
+        raise ValueError("portfolio has no positions")
+
+    histories: dict[str, dict[str, float]] = {}
+    source_ids: set[str] = set()
+    for position in positions:
+        source_id = session.scalar(
+            select(MarketDataBar.source_id)
+            .where(
+                MarketDataBar.tenant_id == tenant_id,
+                MarketDataBar.symbol == position.symbol,
+                MarketDataBar.interval == "1d",
+                MarketDataBar.currency == position.currency,
+                MarketDataBar.adjustment_basis == "split_and_dividend_adjusted",
+            )
+            .order_by(MarketDataBar.observed_at.desc(), MarketDataBar.ingested_at.desc())
+            .limit(1)
+        )
+        if source_id is None:
+            raise ValueError(f"{position.symbol} has no raw daily market data")
+        source_ids.add(source_id)
+
+        rows = session.execute(
+            select(MarketDataBar.observed_at, MarketDataBar.close)
+            .where(
+                MarketDataBar.tenant_id == tenant_id,
+                MarketDataBar.source_id == source_id,
+                MarketDataBar.symbol == position.symbol,
+                MarketDataBar.interval == "1d",
+                MarketDataBar.currency == position.currency,
+                MarketDataBar.adjustment_basis == "split_and_dividend_adjusted",
+            )
+            .order_by(MarketDataBar.observed_at.desc(), MarketDataBar.ingested_at.desc())
+            .limit(limit)
+        ).all()
+        values: dict[str, float] = {}
+        for observed_at, close in rows:
+            if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+                observed_at = observed_at.replace(tzinfo=timezone.utc)
+            key = observed_at.astimezone(timezone.utc).isoformat()
+            values.setdefault(key, float(close))
+        if len(values) < minimum_observations:
+            raise ValueError(
+                f"{position.symbol} has fewer than {minimum_observations} raw daily prices"
+            )
+        histories[position.symbol] = values
+
+    if len(source_ids) != 1:
+        raise ValueError("all portfolio symbols must use the same market-data source")
+
+    common_timestamps = set.intersection(
+        *(set(values) for values in histories.values())
+    )
+    timestamps = sorted(common_timestamps)
+    if len(timestamps) < minimum_observations:
+        raise ValueError(
+            f"only {len(timestamps)} aligned daily observations; "
+            f"{minimum_observations} are required"
+        )
+    latest_history_time = datetime.fromisoformat(timestamps[-1])
+    history_age = (datetime.now(timezone.utc) - latest_history_time).total_seconds()
+    if history_age > 432000:
+        raise ValueError("adjusted daily market history is stale; sync prices before requesting recommendations")
+
+    prices = {
+        symbol: [values[timestamp] for timestamp in timestamps]
+        for symbol, values in histories.items()
+    }
+    return {
+        "prices": prices,
+        "timestamps": timestamps,
+        "observations": len(timestamps),
+        "start": timestamps[0],
+        "end": timestamps[-1],
+        "symbols": sorted(prices),
+        "source_id": next(iter(source_ids)),
+    }
+
+
+def record_agent_recommendation(
+    session: Session,
+    *,
+    tenant_id: str,
+    subject: str,
+    portfolio_id: str,
+    source_id: str,
+    history_observations: int,
+    history_start: str,
+    history_end: str,
+    recommendation: dict,
+    snapshot_id: str,
+    risk_decision: dict,
+) -> str:
+    """Append an audit record for a generated research recommendation."""
+    require_active_membership(session, tenant_id, subject)
+    optimization = recommendation["optimization"]
+    event = AuditEvent(
+        tenant_id=tenant_id,
+        actor_subject=subject,
+        action="agent.recommendation.generated",
+        resource_type="portfolio_recommendation",
+        resource_id=portfolio_id,
+        details={
+            "strategy": recommendation["strategy"],
+            "source_id": source_id,
+            "history_observations": history_observations,
+            "history_start": history_start,
+            "history_end": history_end,
+            "recommended_weights": recommendation["recommended_weights"],
+            "recommended_cash_weight": recommendation["recommended_cash_weight"],
+            "expected_return": optimization["expected_return"],
+            "volatility": optimization["volatility"],
+            "risk_aversion": recommendation["constraints"]["risk_aversion"],
+            "optimizer_converged": optimization["converged"],
+            "snapshot_id": snapshot_id,
+            "sentinel": risk_decision,
+        },
+    )
+    session.add(event)
+    session.commit()
+    return event.id
+
+
+
+def record_portfolio_snapshot(
+    session: Session,
+    *,
+    tenant_id: str,
+    subject: str,
+    portfolio_id: str,
+    valuation: dict,
+) -> dict:
+    """Persist a tenant-scoped valuation snapshot and rolling high-water mark."""
+    require_active_membership(session, tenant_id, subject)
+    if not valuation.get("valuation_complete") or not valuation.get("data_fresh"):
+        raise ValueError("only complete and fresh portfolio valuations can be snapshotted")
+
+    portfolio = session.scalar(
+        select(Portfolio).where(
+            Portfolio.tenant_id == tenant_id,
+            Portfolio.id == portfolio_id,
+        )
+    )
+    if portfolio is None:
+        raise ValueError("portfolio not found")
+
+    previous_peak = session.scalar(
+        select(PortfolioSnapshotRow.peak_value)
+        .where(
+            PortfolioSnapshotRow.tenant_id == tenant_id,
+            PortfolioSnapshotRow.portfolio_id == portfolio_id,
+        )
+        .order_by(PortfolioSnapshotRow.captured_at.desc())
+        .limit(1)
+    )
+    net_asset_value = Decimal(str(valuation["total_value"]))
+    peak_value = max(
+        net_asset_value,
+        Decimal(previous_peak) if previous_peak is not None else net_asset_value,
+    )
+    holdings = {
+        item["symbol"]: float(item["market_value"])
+        for item in valuation["positions"]
+        if item["market_value"] is not None
+    }
+    snapshot = PortfolioSnapshotRow(
+        tenant_id=tenant_id,
+        portfolio_id=portfolio_id,
+        net_asset_value=net_asset_value,
+        peak_value=peak_value,
+        cash_value=Decimal(str(valuation["cash_balance"])),
+        holdings=holdings,
+    )
+    session.add(snapshot)
+    session.flush()
+    session.add(AuditEvent(
+        tenant_id=tenant_id,
+        actor_subject=subject,
+        action="portfolio.snapshot.recorded",
+        resource_type="portfolio_snapshot",
+        resource_id=snapshot.id,
+        details={
+            "portfolio_id": portfolio_id,
+            "net_asset_value": str(net_asset_value),
+            "peak_value": str(peak_value),
+            "holdings": holdings,
+        },
+    ))
+    session.commit()
+    return {
+        "snapshot_id": snapshot.id,
+        "peak_value": float(peak_value),
+        "net_asset_value": float(net_asset_value),
     }
