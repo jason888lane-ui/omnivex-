@@ -47,6 +47,25 @@ def clear_overrides():
     app.dependency_overrides.clear()
 
 
+def market_data_payload():
+    return {
+        "source_id": "external-feed",
+        "source_version": "v1",
+        "bars": [{
+            "symbol": "SPY",
+            "timestamp": "2026-12-06T14:00:00Z",
+            "interval": "1d",
+            "currency": "USD",
+            "adjustment": "split_adjusted",
+            "open": 100,
+            "high": 105,
+            "low": 99,
+            "close": 103,
+            "volume": 1000
+        }]
+    }
+
+
 def test_health_reports_execution_disabled():
     response = client.get("/health")
     assert response.status_code == 200
@@ -293,24 +312,7 @@ def test_optimizer_endpoint_requires_membership_and_keeps_execution_disabled():
 
 
 def test_market_data_validation_requires_authentication():
-    response = client.post(
-        "/v1/market-data/validate",
-        json={
-            "source_id": "feed",
-            "source_version": "v1",
-            "bars": [{
-                "symbol": "SPY",
-                "timestamp": "2026-12-06T14:00:00Z",
-                "interval": "1d",
-                "adjustment": "raw",
-                "open": 100,
-                "high": 105,
-                "low": 99,
-                "close": 103,
-                "volume": 1000
-            }]
-        },
-    )
+    response = client.post("/v1/market-data/validate", json=market_data_payload())
     assert response.status_code == 401
 
 
@@ -319,24 +321,7 @@ def test_market_data_validation_reports_provenance_without_persisting():
     seed_membership(factory)
     install_principal()
     try:
-        response = client.post(
-            "/v1/market-data/validate",
-            json={
-                "source_id": "external-feed",
-                "source_version": "v1",
-                "bars": [{
-                    "symbol": "SPY",
-                    "timestamp": "2026-12-06T14:00:00Z",
-                    "interval": "1d",
-                    "adjustment": "split_adjusted",
-                    "open": 100,
-                    "high": 105,
-                    "low": 99,
-                    "close": 103,
-                    "volume": 1000
-                }]
-            },
-        )
+        response = client.post("/v1/market-data/validate", json=market_data_payload())
         assert response.status_code == 200
         report = response.json()["report"]
         assert report["validated"] is True
@@ -379,5 +364,63 @@ def test_backtest_endpoint_runs_historical_research_only():
         assert body["result_type"] == "historical_research"
         assert body["execution"] == "disabled"
         assert body["backtest"]["observations"] == 20
+    finally:
+        clear_overrides()
+
+
+def test_market_data_ingest_requires_authentication():
+    response = client.post("/v1/market-data/ingest", json=market_data_payload())
+    assert response.status_code == 401
+
+
+def test_market_data_ingest_persists_and_can_be_retrieved():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        ingested = client.post("/v1/market-data/ingest", json=market_data_payload())
+        assert ingested.status_code == 201
+        report = ingested.json()["report"]
+        assert report["persisted"] is True
+        assert report["stored_observations"] == 1
+
+        retrieved = client.get("/v1/market-data/SPY?interval=1d")
+        assert retrieved.status_code == 200
+        assert len(retrieved.json()["observations"]) == 1
+        assert retrieved.json()["observations"][0]["close"] == pytest.approx(103.0)
+
+        audit = client.get("/v1/audit")
+        assert any(event["action"] == "market_data.ingested" for event in audit.json())
+    finally:
+        clear_overrides()
+
+
+def test_market_data_ingest_rejects_duplicate_observations():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        first = client.post("/v1/market-data/ingest", json=market_data_payload())
+        second = client.post("/v1/market-data/ingest", json=market_data_payload())
+
+        assert first.status_code == 201
+        assert second.status_code == 409
+        assert len(client.get("/v1/market-data/SPY").json()["observations"]) == 1
+    finally:
+        clear_overrides()
+
+
+def test_market_data_is_isolated_between_tenants():
+    factory = install_test_database()
+    seed_membership(factory, tenant_id="tenant-alpha", subject="alice")
+    seed_membership(factory, tenant_id="tenant-beta", subject="bob")
+    install_principal(subject="alice", tenant_id="tenant-alpha")
+    try:
+        assert client.post("/v1/market-data/ingest", json=market_data_payload()).status_code == 201
+
+        app.dependency_overrides[get_current_principal] = lambda: Principal(
+            subject="bob", tenant_id="tenant-beta", issuer="https://issuer.example"
+        )
+        assert client.get("/v1/market-data/SPY").json()["observations"] == []
     finally:
         clear_overrides()

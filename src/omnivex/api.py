@@ -17,10 +17,13 @@ from .models import Allocation, PortfolioSnapshot
 from .optimizer import optimize_mean_variance, optimization_result_dict
 from .repositories import (
     AuthorizationError,
+    DuplicateMarketDataError,
     create_portfolio,
     list_audit_events,
+    list_market_data_bars,
     list_portfolios,
     require_active_membership,
+    store_market_data_bars,
 )
 from .risk import DEFAULT_LIMITS, evaluate_allocation
 
@@ -271,7 +274,7 @@ def validate_market_data(
     request: MarketDataValidationRequest,
     principal: Principal = Depends(get_authorized_principal),
 ) -> dict:
-    """Validate provider-supplied market bars; this route does not fetch or persist data."""
+    """Validate provider-supplied market bars without persisting them."""
     try:
         report = validate_market_batch(
             source_id=request.source_id,
@@ -284,6 +287,92 @@ def validate_market_data(
     return {
         "tenant_id": principal.tenant_id,
         "report": report,
+        "execution": "disabled",
+    }
+
+
+@app.post("/v1/market-data/ingest", status_code=status.HTTP_201_CREATED)
+def ingest_market_data(
+    request: MarketDataValidationRequest,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Validate and persist immutable, tenant-scoped source observations."""
+    bars = [bar.model_dump() for bar in request.bars]
+    try:
+        report = validate_market_batch(
+            source_id=request.source_id,
+            source_version=request.source_version,
+            bars=bars,
+            max_age_seconds=request.max_age_seconds,
+        )
+        stored = store_market_data_bars(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            source_id=request.source_id,
+            source_version=request.source_version,
+            bars=bars,
+        )
+    except DuplicateMarketDataError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    report["persisted"] = True
+    report["stored_observations"] = stored
+    return {
+        "tenant_id": principal.tenant_id,
+        "report": report,
+        "execution": "disabled",
+    }
+
+
+@app.get("/v1/market-data/{symbol}")
+def get_market_data(
+    symbol: str,
+    interval: str = "1d",
+    start: datetime | None = None,
+    end: datetime | None = None,
+    limit: int = 500,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Retrieve stored market bars from the caller's verified tenant only."""
+    try:
+        rows = list_market_data_bars(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            symbol=symbol,
+            interval=interval,
+            start=start,
+            end=end,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return {
+        "tenant_id": principal.tenant_id,
+        "symbol": symbol.strip().upper(),
+        "interval": interval,
+        "observations": [
+            {
+                "source_id": row.source_id,
+                "source_version": row.source_version,
+                "timestamp": row.observed_at.isoformat(),
+                "currency": row.currency,
+                "adjustment": row.adjustment_basis,
+                "open": float(row.open),
+                "high": float(row.high),
+                "low": float(row.low),
+                "close": float(row.close),
+                "volume": float(row.volume),
+                "ingested_at": row.ingested_at.isoformat(),
+            }
+            for row in rows
+        ],
         "execution": "disabled",
     }
 

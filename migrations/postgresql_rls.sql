@@ -8,12 +8,14 @@ ALTER TABLE memberships ENABLE ROW LEVEL SECURITY;
 ALTER TABLE portfolios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE portfolio_snapshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE market_data_bars ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE tenants FORCE ROW LEVEL SECURITY;
 ALTER TABLE memberships FORCE ROW LEVEL SECURITY;
 ALTER TABLE portfolios FORCE ROW LEVEL SECURITY;
 ALTER TABLE portfolio_snapshots FORCE ROW LEVEL SECURITY;
 ALTER TABLE audit_events FORCE ROW LEVEL SECURITY;
+ALTER TABLE market_data_bars FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY tenant_isolation_tenants ON tenants
   USING (id = current_setting('omnivex.tenant_id', true))
@@ -35,7 +37,12 @@ CREATE POLICY tenant_isolation_audit ON audit_events
   USING (tenant_id = current_setting('omnivex.tenant_id', true))
   WITH CHECK (tenant_id = current_setting('omnivex.tenant_id', true));
 
--- Audit events are append-only for the application role.
+DROP POLICY IF EXISTS tenant_isolation_market_data_bars ON market_data_bars;
+CREATE POLICY tenant_isolation_market_data_bars ON market_data_bars
+  USING (tenant_id = current_setting('omnivex.tenant_id', true))
+  WITH CHECK (tenant_id = current_setting('omnivex.tenant_id', true));
+
+-- Audit events and market-data observations are append-only for the application role.
 CREATE OR REPLACE FUNCTION omnivex_reject_audit_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -43,6 +50,19 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS omnivex_audit_no_update ON audit_events;
 CREATE TRIGGER omnivex_audit_no_update
 BEFORE UPDATE OR DELETE ON audit_events
 FOR EACH ROW EXECUTE FUNCTION omnivex_reject_audit_mutation();
+
+CREATE OR REPLACE FUNCTION omnivex_reject_market_data_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'market_data_bars are immutable';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS omnivex_market_data_no_update ON market_data_bars;
+CREATE TRIGGER omnivex_market_data_no_update
+BEFORE UPDATE OR DELETE ON market_data_bars
+FOR EACH ROW EXECUTE FUNCTION omnivex_reject_market_data_mutation();
