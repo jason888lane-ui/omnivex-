@@ -536,20 +536,6 @@ def test_portfolio_positions_and_valuation_use_persisted_raw_market_data():
         raw_payload["bars"][0]["adjustment"] = "raw"
         ingested = client.post("/v1/market-data/ingest", json=raw_payload)
         assert ingested.status_code == 201
-        adjusted_bars = [
-            {**bar, "adjustment": "split_and_dividend_adjusted"}
-            for bar in bars
-        ]
-        adjusted_ingested = client.post(
-            "/v1/market-data/ingest",
-            json={
-                "source_id": "alpaca:iex",
-                "source_version": "market-data-v2",
-                "bars": adjusted_bars,
-            },
-        )
-        assert adjusted_ingested.status_code == 201
-
         saved = client.put(
             f"/v1/portfolios/{portfolio_id}/positions/SPY",
             json={"quantity": 2, "average_cost": 90, "currency": "USD"},
@@ -716,6 +702,20 @@ def test_portfolio_agent_recommendations_use_aligned_raw_history():
             },
         )
         assert ingested.status_code == 201
+        adjusted_bars = [
+            {**bar, "adjustment": "split_and_dividend_adjusted"}
+            for bar in bars
+        ]
+        adjusted_ingested = client.post(
+            "/v1/market-data/ingest",
+            json={
+                "source_id": "alpaca:iex",
+                "source_version": "market-data-v2",
+                "bars": adjusted_bars,
+            },
+        )
+        assert adjusted_ingested.status_code == 201
+
 
         saved = client.put(
             f"/v1/portfolios/{portfolio_id}/positions/SPY",
