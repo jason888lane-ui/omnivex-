@@ -84,6 +84,8 @@ def analyze_portfolio(
 
     average_daily = mean(portfolio_returns)
     daily_volatility = stdev(portfolio_returns) if len(portfolio_returns) > 1 else 0.0
+    if daily_volatility < 1e-12:
+        daily_volatility = 0.0
     annualized_volatility = daily_volatility * sqrt(TRADING_DAYS)
     annualized_return = growth ** (TRADING_DAYS / periods) - 1.0
     sharpe = ((average_daily - daily_rf) / daily_volatility * sqrt(TRADING_DAYS)
