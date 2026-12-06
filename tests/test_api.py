@@ -470,8 +470,8 @@ def test_alpaca_provider_route_fetches_and_persists_data(monkeypatch):
         staticmethod(lambda: fake),
     )
     try:
-        response = client.get(
-            "/v1/market-data/providers/alpaca/SPY"
+        response = client.post(
+            "/v1/market-data/providers/alpaca/SPY/sync"
             "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
         )
         assert response.status_code == 200
@@ -501,8 +501,8 @@ def test_alpaca_provider_route_returns_503_when_credentials_are_missing(monkeypa
         staticmethod(missing_credentials),
     )
     try:
-        response = client.get(
-            "/v1/market-data/providers/alpaca/SPY"
+        response = client.post(
+            "/v1/market-data/providers/alpaca/SPY/sync"
             "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
         )
         assert response.status_code == 503
