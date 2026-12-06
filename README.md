@@ -15,7 +15,7 @@ OMNIVEX is a modular investment research and portfolio-control platform. Its des
 - **PROOF** — tamper-evident decision and event records.
 
 ## Safety status
-**Live trading is disabled.** The API is read-only and returns research allocations and risk evaluations only. No broker credentials, order routes, deposits, withdrawals, or payout functionality are implemented.
+**Live trading is disabled.** The API is read-only and returns research allocations, historical analytics, and optimization results only. No broker credentials, order routes, deposits, withdrawals, or payout functionality are implemented.
 
 A model output is not an order. Any future execution integration must require authenticated user authorization, broker-side permissions, idempotency, reconciliation, independent pre-trade checks, and an explicit production enablement process.
 
@@ -51,14 +51,15 @@ Local development defaults to SQLite. Production requires PostgreSQL, deployed s
 - Historical analytics from caller-supplied aligned price series.
 - Annualized return and volatility, Sharpe ratio, drawdown, covariance, and correlation.
 - Historical 95% VaR and CVaR/expected shortfall when at least 20 return observations are available.
+- Long-only mean-variance optimizer with covariance symmetry/PSD validation, asset caps, and minimum cash reserve.
 - Interactive Three.js allocation console using actual API strategy weights.
 - Automated Python tests and frontend production build in CI.
 
 ## Not yet implemented
 Licensed live market-data adapters, production PostgreSQL deployment and RLS verification, forecasting and walk-forward model validation, broker integrations, CUDA-Q experiments, and production deployment infrastructure. These must be added and tested independently.
 
-## Quantitative analytics
-See [quantitative analytics](docs/quantitative-analytics.md) for formulas, input contracts, assumptions, and limitations.
+## Quantitative analytics and optimization
+See [quantitative analytics](docs/quantitative-analytics.md) for formulas, assumptions, and limitations. The optimizer requires independently sourced annualized expected returns and covariance. It does not estimate or invent those inputs.
 
 Historical tail-risk measures are empirical sample statistics, not forecasts or hard loss limits. Twenty observations are only a minimum software guard, not a statistically adequate investment history. Production model validation requires longer representative histories, out-of-sample tests, and stress scenarios.
 
