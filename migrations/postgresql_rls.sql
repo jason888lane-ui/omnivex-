@@ -34,3 +34,15 @@ CREATE POLICY tenant_isolation_snapshots ON portfolio_snapshots
 CREATE POLICY tenant_isolation_audit ON audit_events
   USING (tenant_id = current_setting('omnivex.tenant_id', true))
   WITH CHECK (tenant_id = current_setting('omnivex.tenant_id', true));
+
+-- Audit events are append-only for the application role.
+CREATE OR REPLACE FUNCTION omnivex_reject_audit_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'audit_events are append-only';
+END;
+$$;
+
+CREATE TRIGGER omnivex_audit_no_update
+BEFORE UPDATE OR DELETE ON audit_events
+FOR EACH ROW EXECUTE FUNCTION omnivex_reject_audit_mutation();
