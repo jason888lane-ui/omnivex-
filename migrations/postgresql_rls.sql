@@ -37,6 +37,7 @@ CREATE POLICY tenant_isolation_audit ON audit_events
   USING (tenant_id = current_setting('omnivex.tenant_id', true))
   WITH CHECK (tenant_id = current_setting('omnivex.tenant_id', true));
 
+DROP POLICY IF EXISTS tenant_isolation_market_data_bars ON market_data_bars;
 CREATE POLICY tenant_isolation_market_data_bars ON market_data_bars
   USING (tenant_id = current_setting('omnivex.tenant_id', true))
   WITH CHECK (tenant_id = current_setting('omnivex.tenant_id', true));
