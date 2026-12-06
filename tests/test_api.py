@@ -1,3 +1,4 @@
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -233,6 +234,7 @@ def test_historical_analytics_requires_active_membership_and_returns_metrics():
         assert body["tenant_id"] == "tenant-alpha"
         assert body["observations"] == 3
         assert "annualized_volatility" in body
+        assert body["historical_tail_risk_95"] is None
         assert body["execution"] == "disabled"
     finally:
         clear_overrides()
@@ -248,5 +250,98 @@ def test_historical_analytics_rejects_invalid_weights():
             json={"prices": {"AAA": [100, 101, 102]}, "weights": {"AAA": 0.5}},
         )
         assert response.status_code == 422
+    finally:
+        clear_overrides()
+
+
+def test_optimizer_endpoint_requires_authentication():
+    response = client.post(
+        "/v1/optimization/mean-variance",
+        json={
+            "expected_returns": {"AAA": 0.10},
+            "covariance": {"AAA": {"AAA": 0.04}},
+        },
+    )
+    assert response.status_code == 401
+
+
+def test_optimizer_endpoint_requires_membership_and_keeps_execution_disabled():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        response = client.post(
+            "/v1/optimization/mean-variance",
+            json={
+                "expected_returns": {"AAA": 0.12, "BBB": 0.08},
+                "covariance": {
+                    "AAA": {"AAA": 0.04, "BBB": 0.01},
+                    "BBB": {"AAA": 0.01, "BBB": 0.03},
+                },
+                "max_asset_weight": 0.50,
+                "min_cash_weight": 0.10,
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        weights = body["optimization"]["weights"]
+        cash = body["optimization"]["cash_weight"]
+        assert sum(weights.values()) + cash == pytest.approx(1.0)
+        assert body["execution"] == "disabled"
+    finally:
+        clear_overrides()
+
+
+def test_market_data_validation_requires_authentication():
+    response = client.post(
+        "/v1/market-data/validate",
+        json={
+            "source_id": "feed",
+            "source_version": "v1",
+            "bars": [{
+                "symbol": "SPY",
+                "timestamp": "2026-12-06T14:00:00Z",
+                "interval": "1d",
+                "adjustment": "raw",
+                "open": 100,
+                "high": 105,
+                "low": 99,
+                "close": 103,
+                "volume": 1000
+            }]
+        },
+    )
+    assert response.status_code == 401
+
+
+def test_market_data_validation_reports_provenance_without_persisting():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        response = client.post(
+            "/v1/market-data/validate",
+            json={
+                "source_id": "external-feed",
+                "source_version": "v1",
+                "bars": [{
+                    "symbol": "SPY",
+                    "timestamp": "2026-12-06T14:00:00Z",
+                    "interval": "1d",
+                    "adjustment": "split_adjusted",
+                    "open": 100,
+                    "high": 105,
+                    "low": 99,
+                    "close": 103,
+                    "volume": 1000
+                }]
+            },
+        )
+        assert response.status_code == 200
+        report = response.json()["report"]
+        assert report["validated"] is True
+        assert report["persisted"] is False
+        assert report["provider_authenticated"] is False
+        assert response.json()["execution"] == "disabled"
     finally:
         clear_overrides()

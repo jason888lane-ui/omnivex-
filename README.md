@@ -15,7 +15,7 @@ OMNIVEX is a modular investment research and portfolio-control platform. Its des
 - **PROOF** — tamper-evident decision and event records.
 
 ## Safety status
-**Live trading is disabled.** The initial API is read-only and returns research allocations and risk evaluations only. No broker credentials, order routes, deposits, withdrawals, or payout functionality are implemented.
+**Live trading is disabled.** The API returns research allocations, historical analytics, optimizer results, and market-data validation reports only. No broker credentials, order routes, deposits, withdrawals, or payout functionality are implemented.
 
 A model output is not an order. Any future execution integration must require authenticated user authorization, broker-side permissions, idempotency, reconciliation, independent pre-trade checks, and an explicit production enablement process.
 
@@ -35,81 +35,34 @@ API docs: http://127.0.0.1:8000/docs
 ## Authentication and tenant context
 Private API routes require RS256 Bearer JWT verification. Configure the Firebase / Google Identity Platform issuer, audience, and JWKS URL using `.env.example`. Tokens must carry a server-issued `omnivex_tenant_id` custom claim. See [identity and tenancy](docs/identity-and-tenancy.md).
 
-This is verified identity context, not yet complete persisted multi-tenant authorization. There is no customer portfolio database in this milestone.
-
-Private endpoints: `GET /v1/me`, `GET/POST /v1/portfolios`, `GET /v1/audit`, and `POST /v1/risk/evaluate`. All require an active database membership. Public endpoints: `GET /health` and `GET /strategies`.
+Every private route requires an active database membership. Portfolio and audit operations are tenant-scoped. PostgreSQL RLS scripts are under `migrations/`; production isolation is not certified until those policies are deployed and tested using a dedicated non-owner role.
 
 ## Portfolio persistence foundation
-SQLAlchemy models and tenant-scoped repository functions are available for tenants, memberships, portfolios, portfolio snapshots, and audit events. See [persistence and tenant isolation](docs/persistence-and-tenancy.md). PostgreSQL schema and RLS scripts are under `migrations/`.
+SQLAlchemy models and tenant-scoped repository functions are available for tenants, memberships, portfolios, portfolio snapshots, and audit events. See [persistence and tenant isolation](docs/persistence-and-tenancy.md).
 
-This is not yet connected to the FastAPI request lifecycle. Do not store customer data or treat tenant isolation as production-ready until database-backed membership checks are enforced on every private route and PostgreSQL RLS is deployed and tested.
+Local development defaults to SQLite. Production requires PostgreSQL, deployed schema and RLS policies, a dedicated application role, integration tests, and operational secret management.
 
 ## Current capabilities
 - Separate aggressive and passive strategy profiles.
 - Deterministic portfolio allocation normalization.
-- Concentration, drawdown, and exposure controls.
+- Concentration, drawdown, turnover, and cash-reserve checks.
 - Input validation for non-finite and invalid financial values.
-- Read-only API endpoints.
-- Automated unit tests.
+- Authenticated tenant-scoped portfolio and audit APIs.
+- Historical analytics from caller-supplied aligned price series.
+- Annualized return and volatility, Sharpe ratio, drawdown, covariance, and correlation.
+- Historical 95% VaR and CVaR/expected shortfall when at least 20 return observations are available.
+- Long-only mean-variance optimizer with covariance symmetry/PSD validation, asset caps, and minimum cash reserve.
+- Provenance-aware OHLCV validation for external market-data adapter payloads, including timestamps, adjustment basis, duplicate detection, and stale-data reporting.
+- Interactive Three.js allocation console using actual API strategy weights.
+- Automated Python tests and frontend production build in CI.
 
 ## Not yet implemented
-Live market-data adapters, broker integrations, FastAPI database integration, production tenant isolation, persistent audit operations, CUDA-Q experiments, and deployment infrastructure. These must be added and tested independently.
+Licensed live market-data adapters, persistent market-price storage, production PostgreSQL deployment and RLS verification, forecasting and walk-forward model validation, broker integrations, CUDA-Q experiments, and production deployment infrastructure. The market-data endpoint validates supplied payloads only; it does not authenticate a provider, fetch quotes, or persist observations.
+
+## Quantitative analytics and optimization
+See [quantitative analytics](docs/quantitative-analytics.md) for formulas, assumptions, and limitations. The optimizer requires independently sourced annualized expected returns and covariance. It does not estimate or invent those inputs.
+
+Historical tail-risk measures are empirical sample statistics, not forecasts or hard loss limits. Twenty observations are only a minimum software guard, not a statistically adequate investment history. Production model validation requires longer representative histories, out-of-sample tests, and stress scenarios.
 
 ## Investment disclaimer
-OMNIVEX does not guarantee profits, returns, or capital preservation. Historical performance and simulated results do not establish future results. This software is not yet authorized for live trading.
-
-
-## Historical quantitative analytics (v0.4.0)
-
-The authenticated `POST /v1/analytics/historical` endpoint analyzes aligned,
-caller-supplied historical prices. It returns cumulative and annualized return,
-annualized volatility, Sharpe ratio, maximum drawdown, an equity curve, annualized
-covariance, and pairwise correlations. It never downloads or fabricates market data.
-See [quantitative analytics](docs/quantitative-analytics.md) for the input contract,
-methodology, limitations, and production gates.
-
-Example request:
-
-```json
-{
-  "prices": {"SPY": [500, 502, 499], "BND": [70, 70.1, 70.2]},
-  "weights": {"SPY": 0.6, "BND": 0.3},
-  "cash_weight": 0.1,
-  "annual_risk_free_rate": 0.03
-}
-```
-
-## Release boundary
-
-This repository is a research and portfolio-control foundation, not a launched
-investment service. No customer funds are held, no orders are routed, and no return
-target is promised. Do not enable live trading until market-data provenance, broker
-authorization, regulatory obligations, operational controls, independent security
-review, and production reconciliation are complete.
-
-
-## Interactive web console
-
-A Vite + TypeScript + Three.js console lives in `web/`. It renders the API's actual
-aggressive and passive strategy weights as an interactive 3D allocation map. It does
-not display fabricated quotes, simulated account balances, or execute orders.
-
-Start the API in one terminal:
-
-```bash
-python -m pip install -e ".[dev]"
-uvicorn omnivex.api:app --reload --port 8000
-```
-
-Start the console in another terminal:
-
-```bash
-cd web
-npm install
-npm run dev
-```
-
-Open the Vite URL printed in the terminal. The development server proxies
-`/strategies` to `http://127.0.0.1:8000`. Set `OMNIVEX_API_PROXY` to change that
-backend target. Production hosting should serve the web build and API behind a
-same-origin reverse proxy or configure a trusted API origin and CORS policy.
+OMNIVEX does not guarantee profits, returns, or capital preservation. Historical performance and research allocations do not establish future results. This software is not yet authorized for live trading.

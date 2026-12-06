@@ -1,5 +1,6 @@
 """Read-only research and tenant-scoped portfolio API. Trading is disabled."""
-from typing import Annotated, Any
+from datetime import datetime
+from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,7 +11,9 @@ from .analytics import analyze_portfolio
 from .agents import aggressive_allocation, passive_allocation
 from .auth import Principal, get_current_principal
 from .database import get_session
+from .market_data import validate_market_batch
 from .models import Allocation, PortfolioSnapshot
+from .optimizer import optimize_mean_variance, optimization_result_dict
 from .repositories import (
     AuthorizationError,
     create_portfolio,
@@ -33,6 +36,39 @@ class AnalyticsRequest(BaseModel):
     weights: dict[str, float] = Field(min_length=1, max_length=30)
     cash_weight: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
     annual_risk_free_rate: float = Field(default=0.0, ge=-0.99, le=1.0, allow_inf_nan=False)
+
+
+class OptimizationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_returns: dict[str, Annotated[float, Field(allow_inf_nan=False)]] = Field(min_length=1, max_length=30)
+    covariance: dict[str, dict[str, Annotated[float, Field(allow_inf_nan=False)]]] = Field(min_length=1, max_length=30)
+    risk_aversion: float = Field(default=2.0, gt=0, le=100, allow_inf_nan=False)
+    max_asset_weight: float = Field(default=0.40, gt=0, le=1, allow_inf_nan=False)
+    min_cash_weight: float = Field(default=0.05, ge=0, lt=1, allow_inf_nan=False)
+    annual_risk_free_rate: float = Field(default=0.0, gt=-0.99, le=1.0, allow_inf_nan=False)
+    max_iterations: int = Field(default=10000, ge=1, le=50000)
+
+
+class MarketBarInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=1, max_length=20)
+    timestamp: datetime
+    interval: str = Field(default="1d", min_length=1, max_length=4)
+    currency: str = Field(default="USD", min_length=3, max_length=3)
+    adjustment: Literal["raw", "split_adjusted", "total_return_adjusted"] = "raw"
+    open: float = Field(gt=0, allow_inf_nan=False)
+    high: float = Field(gt=0, allow_inf_nan=False)
+    low: float = Field(gt=0, allow_inf_nan=False)
+    close: float = Field(gt=0, allow_inf_nan=False)
+    volume: float = Field(ge=0, allow_inf_nan=False)
+
+
+class MarketDataValidationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_id: str = Field(min_length=1, max_length=120)
+    source_version: str = Field(min_length=1, max_length=80)
+    bars: list[MarketBarInput] = Field(min_length=1, max_length=5000)
+    max_age_seconds: int = Field(default=300, ge=1, le=86400)
 
 
 class PortfolioCreate(BaseModel):
@@ -161,6 +197,53 @@ def historical_analytics(
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"tenant_id": principal.tenant_id, **result, "execution": "disabled"}
+
+
+@app.post("/v1/optimization/mean-variance")
+def mean_variance_optimization(
+    request: OptimizationRequest,
+    principal: Principal = Depends(get_authorized_principal),
+) -> dict:
+    """Optimize a research allocation from caller-supplied annualized inputs."""
+    try:
+        result = optimize_mean_variance(
+            request.expected_returns,
+            request.covariance,
+            risk_aversion=request.risk_aversion,
+            max_asset_weight=request.max_asset_weight,
+            min_cash_weight=request.min_cash_weight,
+            annual_risk_free_rate=request.annual_risk_free_rate,
+            max_iterations=request.max_iterations,
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "tenant_id": principal.tenant_id,
+        "optimization": optimization_result_dict(result),
+        "execution": "disabled",
+    }
+
+
+@app.post("/v1/market-data/validate")
+def validate_market_data(
+    request: MarketDataValidationRequest,
+    principal: Principal = Depends(get_authorized_principal),
+) -> dict:
+    """Validate provider-supplied market bars; this route does not fetch or persist data."""
+    try:
+        report = validate_market_batch(
+            source_id=request.source_id,
+            source_version=request.source_version,
+            bars=[bar.model_dump() for bar in request.bars],
+            max_age_seconds=request.max_age_seconds,
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "tenant_id": principal.tenant_id,
+        "report": report,
+        "execution": "disabled",
+    }
 
 
 @app.post("/v1/risk/evaluate")
