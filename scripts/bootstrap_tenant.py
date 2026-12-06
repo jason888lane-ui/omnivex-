@@ -5,10 +5,13 @@ import argparse
 import json
 import os
 
+from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from omnivex.repositories import bootstrap_tenant
+
+load_dotenv()
 
 
 def main() -> None:
