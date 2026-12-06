@@ -72,7 +72,7 @@ def grant_runtime_privileges(connection: psycopg.Connection, role_name: str) -> 
 
     role_info = connection.execute(
         """
-        SELECT rolsuper, rolbypassrls
+        SELECT rolsuper, rolbypassrls, rolcanlogin
         FROM pg_roles
         WHERE rolname = %s
         """,
@@ -82,6 +82,8 @@ def grant_runtime_privileges(connection: psycopg.Connection, role_name: str) -> 
         raise ValueError(f"runtime database role does not exist: {role}")
     if role_info[0] or role_info[1]:
         raise ValueError("runtime database role must not be SUPERUSER or BYPASSRLS")
+    if not role_info[2]:
+        raise ValueError("runtime database role must have LOGIN")
 
     with connection.transaction():
         connection.execute(
