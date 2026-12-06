@@ -15,6 +15,11 @@ from .database import get_session
 from .market_data import validate_market_batch
 from .models import Allocation, PortfolioSnapshot
 from .optimizer import optimize_mean_variance, optimization_result_dict
+from .providers.alpaca import (
+    AlpacaMarketDataClient,
+    MarketDataProviderError,
+    ProviderNotConfiguredError,
+)
 from .repositories import (
     AuthorizationError,
     DuplicateMarketDataError,
@@ -72,7 +77,7 @@ class MarketBarInput(BaseModel):
     timestamp: datetime
     interval: str = Field(default="1d", min_length=1, max_length=4)
     currency: str = Field(default="USD", min_length=3, max_length=3)
-    adjustment: Literal["raw", "split_adjusted", "total_return_adjusted"] = "raw"
+    adjustment: Literal["raw", "split_adjusted", "dividend_adjusted", "total_return_adjusted", "split_and_dividend_adjusted"] = "raw"
     open: float = Field(gt=0, allow_inf_nan=False)
     high: float = Field(gt=0, allow_inf_nan=False)
     low: float = Field(gt=0, allow_inf_nan=False)
@@ -376,6 +381,74 @@ def get_market_data(
         "execution": "disabled",
     }
 
+
+
+@app.get("/v1/market-data/providers/alpaca/{symbol}")
+def fetch_alpaca_market_data(
+    symbol: str,
+    start: datetime,
+    end: datetime,
+    timeframe: str = "1Day",
+    limit: int = 1000,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Fetch, validate, and persist historical Alpaca equity bars using data-only credentials."""
+    try:
+        provider = AlpacaMarketDataClient.from_env()
+    except ProviderNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    feed = provider.feed
+    try:
+        bars = provider.fetch_bars(
+            symbol,
+            timeframe=timeframe,
+            start=start,
+            end=end,
+            limit=limit,
+        )
+    except MarketDataProviderError as exc:
+        status_code = 503 if exc.status_code == 429 else 502
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    finally:
+        provider.close()
+
+    if not bars:
+        raise HTTPException(status_code=404, detail="Alpaca returned no bars for the requested range")
+
+    source_id = f"alpaca:{feed}"
+    source_version = "market-data-v2"
+    try:
+        report = validate_market_batch(
+            source_id=source_id,
+            source_version=source_version,
+            bars=bars,
+            max_age_seconds=300,
+        )
+        stored = store_market_data_bars(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            source_id=source_id,
+            source_version=source_version,
+            bars=bars,
+        )
+    except DuplicateMarketDataError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    report["provider"] = "alpaca"
+    report["feed"] = feed
+    report["provider_authenticated"] = True
+    report["persisted"] = True
+    report["stored_observations"] = stored
+    return {
+        "tenant_id": principal.tenant_id,
+        "report": report,
+        "execution": "disabled",
+    }
 
 @app.post("/v1/risk/evaluate")
 def risk_evaluate(
