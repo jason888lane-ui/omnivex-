@@ -298,9 +298,6 @@ const portfolioForm = $("portfolio-form") as HTMLFormElement;
 const portfolioNameInput = $("portfolio-name") as HTMLInputElement;
 const portfolioList = $("portfolio-list");
 const portfolioMessage = $("portfolio-message");
-const apiBase = (import.meta.env.VITE_OMNIVEX_API_BASE_URL ?? "").replace(/\/$/, "");
-const apiUrl = (path: string) => `${apiBase}${path}`;
-
 async function loadPrivatePortfolios(): Promise<void> {
   const token = await getCurrentIdToken();
   if (!token) throw new Error("Sign in to load portfolios.");
