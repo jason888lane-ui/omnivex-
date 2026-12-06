@@ -441,6 +441,78 @@ def audit_events(
     ]
 
 
+
+@app.get("/v1/audit/merkle")
+def audit_merkle_root(
+    limit: int = 500,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Return a Merkle root for the latest bounded tenant audit snapshot."""
+    try:
+        rows = list_audit_events(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    events = [audit_event_payload(row) for row in reversed(rows)]
+    root, leaves, _ = build_merkle_proofs(events)
+    return {
+        "algorithm": "SHA-256",
+        "version": "omnivex:audit:v1",
+        "root": root,
+        "leaf_count": len(leaves),
+        "scope": "latest_n_events_for_authenticated_tenant",
+        "limit": limit,
+        "ordering": "created_at_ascending_then_id_ascending",
+        "first_event_id": events[0]["id"] if events else None,
+        "last_event_id": events[-1]["id"] if events else None,
+        "externally_anchored": False,
+    }
+
+
+@app.get("/v1/audit/{event_id}/proof")
+def audit_event_merkle_proof(
+    event_id: str,
+    limit: int = 500,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Return an inclusion proof for an event in the latest bounded audit snapshot."""
+    try:
+        rows = list_audit_events(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    events = [audit_event_payload(row) for row in reversed(rows)]
+    root, leaves, proofs = build_merkle_proofs(events)
+    try:
+        index = next(index for index, event in enumerate(events) if event["id"] == event_id)
+    except StopIteration as exc:
+        raise HTTPException(status_code=404, detail="audit event is not in the requested snapshot") from exc
+
+    return {
+        "algorithm": "SHA-256",
+        "version": "omnivex:audit:v1",
+        "root": root,
+        "leaf_count": len(leaves),
+        "index": index,
+        "event": events[index],
+        "leaf_hash": leaves[index],
+        "proof": proofs[index],
+        "externally_anchored": False,
+    }
+
+
 @app.post("/v1/analytics/historical")
 def historical_analytics(
     request: AnalyticsRequest,
