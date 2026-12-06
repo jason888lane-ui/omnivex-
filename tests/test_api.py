@@ -1,9 +1,44 @@
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
 
 from omnivex.api import app
 from omnivex.auth import Principal, get_current_principal
+from omnivex.database import get_session
+from omnivex.db_models import Base, Membership, Tenant
 
 client = TestClient(app)
+
+
+def install_test_database():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    def override_session():
+        with factory() as session:
+            yield session
+    app.dependency_overrides[get_session] = override_session
+    return factory
+
+
+def install_principal(subject="user-123", tenant_id="tenant-alpha"):
+    app.dependency_overrides[get_current_principal] = lambda: Principal(
+        subject=subject, tenant_id=tenant_id, issuer="https://issuer.example"
+    )
+
+
+def seed_membership(factory, tenant_id="tenant-alpha", subject="user-123", active=True):
+    with factory() as session:
+        if session.get(Tenant, tenant_id) is None:
+            session.add(Tenant(id=tenant_id, name=tenant_id))
+        session.add(Membership(
+            tenant_id=tenant_id, subject=subject, role="member", active=active
+        ))
+        session.commit()
+
+
+def clear_overrides():
+    app.dependency_overrides.clear()
 
 
 def test_health_reports_execution_disabled():
@@ -27,6 +62,78 @@ def test_private_identity_endpoint_requires_bearer_token():
     assert response.headers["www-authenticate"] == "Bearer"
 
 
+def test_private_endpoint_rejects_missing_membership():
+    install_test_database()
+    install_principal()
+    try:
+        response = client.get("/v1/me")
+        assert response.status_code == 403
+        assert response.json()["detail"] == "Active tenant membership required"
+    finally:
+        clear_overrides()
+
+
+def test_verified_active_membership_authorizes_private_identity():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        response = client.get("/v1/me")
+        assert response.status_code == 200
+        assert response.json() == {"subject": "user-123", "tenant_id": "tenant-alpha"}
+    finally:
+        clear_overrides()
+
+
+def test_portfolio_create_list_and_audit_are_tenant_scoped():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        created = client.post("/v1/portfolios", json={"name": "Core", "base_currency": "usd"})
+        assert created.status_code == 201
+        assert created.json()["base_currency"] == "USD"
+        portfolio_id = created.json()["id"]
+
+        listed = client.get("/v1/portfolios")
+        assert listed.status_code == 200
+        assert [item["id"] for item in listed.json()] == [portfolio_id]
+
+        audit = client.get("/v1/audit")
+        assert audit.status_code == 200
+        assert len(audit.json()) == 1
+        assert audit.json()[0]["action"] == "portfolio.created"
+    finally:
+        clear_overrides()
+
+
+def test_portfolio_data_is_not_visible_to_other_tenant():
+    factory = install_test_database()
+    seed_membership(factory, tenant_id="tenant-alpha", subject="alice")
+    seed_membership(factory, tenant_id="tenant-beta", subject="bob")
+    install_principal(subject="alice", tenant_id="tenant-alpha")
+    try:
+        created = client.post("/v1/portfolios", json={"name": "Private"})
+        assert created.status_code == 201
+        clear_overrides()
+        install_principal(subject="bob", tenant_id="tenant-beta")
+        assert client.get("/v1/portfolios").json() == []
+        assert client.get("/v1/audit").json() == []
+    finally:
+        clear_overrides()
+
+
+def test_inactive_membership_is_denied():
+    factory = install_test_database()
+    seed_membership(factory, active=False)
+    install_principal()
+    try:
+        response = client.get("/v1/me")
+        assert response.status_code == 403
+    finally:
+        clear_overrides()
+
+
 def test_risk_evaluation_requires_authentication():
     response = client.post(
         "/v1/risk/evaluate?strategy=passive",
@@ -41,10 +148,10 @@ def test_risk_evaluation_requires_authentication():
     assert response.status_code == 401
 
 
-def test_verified_tenant_context_is_used_for_risk_evaluation():
-    app.dependency_overrides[get_current_principal] = lambda: Principal(
-        subject="user-123", tenant_id="tenant-alpha", issuer="https://issuer.example"
-    )
+def test_risk_evaluation_requires_active_membership():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
     try:
         response = client.post(
             "/v1/risk/evaluate?strategy=passive",
@@ -60,13 +167,13 @@ def test_verified_tenant_context_is_used_for_risk_evaluation():
         assert response.json()["tenant_id"] == "tenant-alpha"
         assert response.json()["execution"] == "disabled"
     finally:
-        app.dependency_overrides.clear()
+        clear_overrides()
 
 
-def test_unknown_strategy_is_rejected_after_authentication():
-    app.dependency_overrides[get_current_principal] = lambda: Principal(
-        subject="user-123", tenant_id="tenant-alpha", issuer="https://issuer.example"
-    )
+def test_unknown_strategy_is_rejected_after_authorization():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
     try:
         response = client.post(
             "/v1/risk/evaluate?strategy=untrusted",
@@ -80,4 +187,14 @@ def test_unknown_strategy_is_rejected_after_authentication():
         )
         assert response.status_code == 422
     finally:
-        app.dependency_overrides.clear()
+        clear_overrides()
+
+
+def test_audit_limit_is_validated():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        assert client.get("/v1/audit?limit=999").status_code == 422
+    finally:
+        clear_overrides()
