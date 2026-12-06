@@ -33,9 +33,9 @@ steps:
     args:
       - -ceu
       - |
-        : "${_RUNTIME_SERVICE_ACCOUNT:?Set _RUNTIME_SERVICE_ACCOUNT}"
-        : "${_INSTANCE_CONNECTION_NAME:?Set _INSTANCE_CONNECTION_NAME}"
-        : "${_DB_SECRET_NAME:?Set _DB_SECRET_NAME}"
+        if [[ -z "${_RUNTIME_SERVICE_ACCOUNT}" ]]; then echo "Set _RUNTIME_SERVICE_ACCOUNT"; exit 1; fi
+        if [[ -z "${_INSTANCE_CONNECTION_NAME}" ]]; then echo "Set _INSTANCE_CONNECTION_NAME"; exit 1; fi
+        if [[ -z "${_DB_SECRET_NAME}" ]]; then echo "Set _DB_SECRET_NAME"; exit 1; fi
         IMAGE="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/omnivex-api:$SHORT_SHA"
         gcloud run jobs deploy "${_MIGRATION_JOB}" \
           --image "$$IMAGE" \
@@ -57,12 +57,12 @@ steps:
     args:
       - -ceu
       - |
-        : "${_RUNTIME_SERVICE_ACCOUNT:?Set _RUNTIME_SERVICE_ACCOUNT}"
-        : "${_INSTANCE_CONNECTION_NAME:?Set _INSTANCE_CONNECTION_NAME}"
-        : "${_DB_SECRET_NAME:?Set _DB_SECRET_NAME}"
-        : "${_OIDC_ISSUER:?Set _OIDC_ISSUER}"
-        : "${_OIDC_AUDIENCE:?Set _OIDC_AUDIENCE}"
-        : "${_OIDC_JWKS_URI:?Set _OIDC_JWKS_URI}"
+        if [[ -z "${_RUNTIME_SERVICE_ACCOUNT}" ]]; then echo "Set _RUNTIME_SERVICE_ACCOUNT"; exit 1; fi
+        if [[ -z "${_INSTANCE_CONNECTION_NAME}" ]]; then echo "Set _INSTANCE_CONNECTION_NAME"; exit 1; fi
+        if [[ -z "${_DB_SECRET_NAME}" ]]; then echo "Set _DB_SECRET_NAME"; exit 1; fi
+        if [[ -z "${_OIDC_ISSUER}" ]]; then echo "Set _OIDC_ISSUER"; exit 1; fi
+        if [[ -z "${_OIDC_AUDIENCE}" ]]; then echo "Set _OIDC_AUDIENCE"; exit 1; fi
+        if [[ -z "${_OIDC_JWKS_URI}" ]]; then echo "Set _OIDC_JWKS_URI"; exit 1; fi
         IMAGE="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/omnivex-api:$SHORT_SHA"
         gcloud run deploy "${_SERVICE}" \
           --image "$$IMAGE" \
