@@ -20,6 +20,7 @@ from .backtest import backtest_result_dict, run_fixed_allocation_backtest
 from .database import get_session
 from .market_data import validate_market_batch
 from .models import Allocation, PortfolioSnapshot
+from .merkle import audit_event_payload, build_merkle_proofs
 from .optimizer import optimize_mean_variance, optimization_result_dict
 from .providers.alpaca import (
     AlpacaMarketDataClient,
