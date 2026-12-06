@@ -411,6 +411,8 @@ def fetch_alpaca_market_data(
     except MarketDataProviderError as exc:
         status_code = 503 if exc.status_code == 429 else 502
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
         provider.close()
 
