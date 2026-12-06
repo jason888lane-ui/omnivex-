@@ -264,8 +264,8 @@ def upsert_portfolio_position(
         raise ValueError("currency must be a three-letter code")
     if not isfinite(quantity) or quantity <= 0:
         raise ValueError("quantity must be finite and positive")
-    if not isfinite(average_cost) or average_cost < 0:
-        raise ValueError("average_cost must be finite and non-negative")
+    if not isfinite(average_cost) or average_cost <= 0:
+        raise ValueError("average_cost must be finite and positive")
 
     portfolio = session.scalar(
         select(Portfolio)
@@ -398,6 +398,7 @@ def calculate_portfolio_valuation(
                 MarketDataBar.symbol == position.symbol,
                 MarketDataBar.interval == "1d",
                 MarketDataBar.currency == position.currency,
+                MarketDataBar.adjustment_basis == "raw",
             )
             .order_by(MarketDataBar.observed_at.desc(), MarketDataBar.ingested_at.desc())
             .limit(1)
@@ -448,6 +449,7 @@ def calculate_portfolio_valuation(
             "price_age_seconds": age_seconds,
             "data_status": "stale" if stale else "fresh",
             "source_id": bar.source_id,
+            "adjustment_basis": bar.adjustment_basis,
             "weight": None,
         })
 
