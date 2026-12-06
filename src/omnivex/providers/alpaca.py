@@ -1,6 +1,6 @@
 """Authenticated Alpaca v2 historical US-equity market-data adapter.
 
-Uses data-only API credentials. This adapter never calls trading or account endpoints.
+Uses server-side API credentials used only for market-data requests. This adapter never calls trading or account endpoints.
 """
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ class AlpacaMarketDataClient:
 
     @classmethod
     def from_env(cls) -> "AlpacaMarketDataClient":
-        """Build a data-only client from server environment variables."""
+        """Build a market-data client from server environment variables."""
         api_key = os.getenv("ALPACA_DATA_API_KEY", "")
         api_secret = os.getenv("ALPACA_DATA_API_SECRET", "")
         if not api_key or not api_secret:
