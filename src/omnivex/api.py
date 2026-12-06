@@ -36,6 +36,7 @@ from .repositories import (
     list_portfolio_positions,
     list_market_data_bars,
     list_portfolios,
+    record_agent_recommendation,
     require_active_membership,
     store_market_data_bars,
     upsert_portfolio_position,
@@ -267,9 +268,21 @@ def portfolio_agent_recommendation(
         status_code = 404 if str(exc) == "portfolio not found" else 422
         raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
+    audit_event_id = record_agent_recommendation(
+        session,
+        tenant_id=principal.tenant_id,
+        subject=principal.subject,
+        portfolio_id=portfolio_id,
+        source_id=history["source_id"],
+        history_observations=history["observations"],
+        history_start=history["start"],
+        history_end=history["end"],
+        recommendation=recommendation,
+    )
     return {
         "tenant_id": principal.tenant_id,
         "portfolio_id": portfolio_id,
+        "audit_event_id": audit_event_id,
         "source_id": history["source_id"],
         "history": {
             "observations": history["observations"],
