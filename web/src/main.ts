@@ -285,7 +285,24 @@ type PortfolioRecord = {
   id: string;
   name: string;
   base_currency: string;
+  cash_balance: number;
   created_at: string;
+};
+
+type PortfolioPositionRecord = {
+  symbol: string;
+  quantity: number;
+  average_cost: number;
+  currency: string;
+};
+
+type PortfolioValuation = {
+  base_currency: string;
+  total_value: number;
+  unrealized_pnl: number | null;
+  valuation_complete: boolean;
+  data_fresh: boolean;
+  missing_symbols: string[];
 };
 
 const authStatus = $("auth-status");
@@ -296,6 +313,7 @@ const signOutButton = $("sign-out") as HTMLButtonElement;
 const portfolioWorkspace = $("portfolio-workspace");
 const portfolioForm = $("portfolio-form") as HTMLFormElement;
 const portfolioNameInput = $("portfolio-name") as HTMLInputElement;
+const portfolioCashInput = $("portfolio-cash") as HTMLInputElement;
 const portfolioList = $("portfolio-list");
 const portfolioMessage = $("portfolio-message");
 async function loadPrivatePortfolios(): Promise<void> {
@@ -318,12 +336,199 @@ async function loadPrivatePortfolios(): Promise<void> {
 
   for (const portfolio of portfolios) {
     const item = document.createElement("li");
+    item.className = "portfolio-card";
+
+    const heading = document.createElement("div");
+    heading.className = "portfolio-card-heading";
     const name = document.createElement("strong");
-    const currency = document.createElement("span");
+    const cash = document.createElement("span");
     name.textContent = portfolio.name;
-    currency.textContent = portfolio.base_currency;
-    item.append(name, currency);
+    cash.textContent = `Cash ${portfolio.base_currency} ${portfolio.cash_balance.toFixed(2)}`;
+    heading.append(name, cash);
+
+    const positionForm = document.createElement("form");
+    positionForm.className = "position-entry-form";
+    const symbolInput = document.createElement("input");
+    symbolInput.placeholder = "Ticker (e.g. SPY)";
+    symbolInput.maxLength = 20;
+    symbolInput.required = true;
+    symbolInput.setAttribute("aria-label", "Asset symbol");
+    const quantityInput = document.createElement("input");
+    quantityInput.type = "number";
+    quantityInput.min = "0.00000001";
+    quantityInput.step = "any";
+    quantityInput.placeholder = "Quantity";
+    quantityInput.required = true;
+    quantityInput.setAttribute("aria-label", "Position quantity");
+    const costInput = document.createElement("input");
+    costInput.type = "number";
+    costInput.min = "0.00000001";
+    costInput.step = "any";
+    costInput.placeholder = "Average cost";
+    costInput.required = true;
+    costInput.setAttribute("aria-label", "Average cost per unit");
+    const saveButton = document.createElement("button");
+    saveButton.type = "submit";
+    saveButton.className = "account-button primary";
+    saveButton.textContent = "SAVE POSITION";
+    positionForm.append(symbolInput, quantityInput, costInput, saveButton);
+
+    const syncButton = document.createElement("button");
+    syncButton.type = "button";
+    syncButton.className = "account-button";
+    syncButton.textContent = "SYNC DAILY US-EQUITY PRICES";
+    syncButton.addEventListener("click", async () => {
+      const token = await getCurrentIdToken();
+      if (!token) {
+        portfolioMessage.textContent = "Sign in before syncing market data.";
+        return;
+      }
+      syncButton.disabled = true;
+      portfolioMessage.textContent = "Syncing stored market prices from Alpaca…";
+      try {
+        const positionsResponse = await fetch(
+          apiUrl(`/v1/portfolios/${encodeURIComponent(portfolio.id)}/positions`),
+          { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }
+        );
+        if (!positionsResponse.ok) throw new Error("Unable to load positions for market-data sync.");
+        const positions = await positionsResponse.json() as PortfolioPositionRecord[];
+        if (positions.length === 0) throw new Error("Add a position before syncing market prices.");
+
+        const now = new Date();
+        const start = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000);
+        const params = new URLSearchParams({
+          start: start.toISOString(),
+          end: now.toISOString(),
+          timeframe: "1Day",
+          limit: "1000"
+        });
+
+        for (const position of positions) {
+          const response = await fetch(
+            apiUrl(`/v1/market-data/providers/alpaca/${encodeURIComponent(position.symbol)}/sync?${params.toString()}`),
+            {
+              method: "POST",
+              headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+            }
+          );
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({})) as { detail?: string };
+            throw new Error(body.detail ?? `Price sync failed for ${position.symbol} (${response.status}).`);
+          }
+        }
+
+        portfolioMessage.textContent = "Market-data sync completed.";
+        await loadPortfolioDetails(portfolio.id, positionsList, valuationText);
+      } catch (error) {
+        portfolioMessage.textContent = error instanceof Error ? error.message : "Market-data sync failed.";
+      } finally {
+        syncButton.disabled = false;
+      }
+    });
+
+    const positionsHeading = document.createElement("span");
+    positionsHeading.className = "positions-heading";
+    positionsHeading.textContent = "POSITIONS";
+    const positionsList = document.createElement("ul");
+    positionsList.className = "position-list";
+    const valuationText = document.createElement("p");
+    valuationText.className = "portfolio-valuation";
+    valuationText.textContent = "Loading stored market prices…";
+
+    positionForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const symbol = symbolInput.value.trim().toUpperCase();
+      const quantity = Number(quantityInput.value);
+      const averageCost = Number(costInput.value);
+      if (!symbol || !Number.isFinite(quantity) || quantity <= 0 ||
+          !Number.isFinite(averageCost) || averageCost <= 0) {
+        portfolioMessage.textContent = "Enter a valid symbol, positive quantity, and positive average cost.";
+        return;
+      }
+      const token = await getCurrentIdToken();
+      if (!token) {
+        portfolioMessage.textContent = "Sign in before saving a position.";
+        return;
+      }
+      saveButton.disabled = true;
+      portfolioMessage.textContent = `Saving ${symbol}…`;
+      try {
+        const response = await fetch(
+          apiUrl(`/v1/portfolios/${encodeURIComponent(portfolio.id)}/positions/${encodeURIComponent(symbol)}`),
+          {
+            method: "PUT",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+              Accept: "application/json"
+            },
+            body: JSON.stringify({
+              quantity,
+              average_cost: averageCost,
+              currency: portfolio.base_currency
+            })
+          }
+        );
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({})) as { detail?: string };
+          throw new Error(body.detail ?? `Position save failed (${response.status}).`);
+        }
+        portfolioMessage.textContent = `${symbol} position saved.`;
+        await loadPortfolioDetails(portfolio.id, positionsList, valuationText);
+      } catch (error) {
+        portfolioMessage.textContent = error instanceof Error ? error.message : "Position save failed.";
+      } finally {
+        saveButton.disabled = false;
+      }
+    });
+
+    item.append(heading, positionForm, syncButton, positionsHeading, positionsList, valuationText);
     portfolioList.append(item);
+    void loadPortfolioDetails(portfolio.id, positionsList, valuationText).catch(error => {
+      valuationText.textContent = error instanceof Error ? error.message : "Unable to load portfolio valuation.";
+    });
+  }
+}
+
+async function loadPortfolioDetails(
+  portfolioId: string,
+  positionsList: HTMLUListElement,
+  valuationText: HTMLParagraphElement
+): Promise<void> {
+  const token = await getCurrentIdToken();
+  if (!token) throw new Error("Sign in to load portfolio details.");
+  const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
+  const [positionsResponse, valuationResponse] = await Promise.all([
+    fetch(apiUrl(`/v1/portfolios/${encodeURIComponent(portfolioId)}/positions`), { headers }),
+    fetch(apiUrl(`/v1/portfolios/${encodeURIComponent(portfolioId)}/valuation`), { headers })
+  ]);
+  if (!positionsResponse.ok || !valuationResponse.ok) {
+    throw new Error("Portfolio details could not be loaded.");
+  }
+  const positions = await positionsResponse.json() as PortfolioPositionRecord[];
+  const valuation = await valuationResponse.json() as PortfolioValuation;
+  positionsList.replaceChildren();
+
+  if (positions.length === 0) {
+    const empty = document.createElement("li");
+    empty.textContent = "No positions recorded.";
+    positionsList.append(empty);
+  } else {
+    for (const position of positions) {
+      const row = document.createElement("li");
+      row.textContent = `${position.symbol} · ${position.quantity} units · ${position.currency} ${position.average_cost.toFixed(2)} avg cost`;
+      positionsList.append(row);
+    }
+  }
+
+  if (!valuation.valuation_complete) {
+    valuationText.textContent = `Valuation incomplete. Missing raw prices: ${valuation.missing_symbols.join(", ")}`;
+  } else {
+    const pnl = valuation.unrealized_pnl === null
+      ? "P/L unavailable"
+      : `Unrealized P/L ${valuation.base_currency} ${valuation.unrealized_pnl.toFixed(2)}`;
+    const freshness = valuation.data_fresh ? "FRESH DATA" : "STALE DATA";
+    valuationText.textContent = `Portfolio value ${valuation.base_currency} ${valuation.total_value.toFixed(2)} · ${pnl} · ${freshness}`;
   }
 }
 
@@ -425,6 +630,11 @@ portfolioForm.addEventListener("submit", async event => {
     return;
   }
 
+  const cashBalance = Number(portfolioCashInput.value);
+  if (!Number.isFinite(cashBalance) || cashBalance < 0) {
+    portfolioMessage.textContent = "Enter a valid non-negative starting cash balance.";
+    return;
+  }
   const token = await getCurrentIdToken();
   if (!token) {
     portfolioMessage.textContent = "Sign in before creating a portfolio.";
@@ -442,7 +652,7 @@ portfolioForm.addEventListener("submit", async event => {
         "Content-Type": "application/json",
         Accept: "application/json"
       },
-      body: JSON.stringify({ name, base_currency: "USD" })
+      body: JSON.stringify({ name, base_currency: "USD", cash_balance: cashBalance })
     });
 
     if (!response.ok) {

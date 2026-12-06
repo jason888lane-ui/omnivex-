@@ -41,6 +41,8 @@
           <form id="portfolio-form" class="portfolio-form">
             <label for="portfolio-name">Create portfolio</label>
             <input id="portfolio-name" name="portfolio-name" maxlength="120" placeholder="e.g. Long-term core" required />
+            <label for="portfolio-cash">Starting cash (USD)</label>
+            <input id="portfolio-cash" name="portfolio-cash" type="number" min="0" step="any" value="0" required />
             <button class="account-button primary" type="submit">CREATE PORTFOLIO</button>
           </form>
           <ul id="portfolio-list" class="portfolio-list"><li class="muted">No portfolios loaded.</li></ul>

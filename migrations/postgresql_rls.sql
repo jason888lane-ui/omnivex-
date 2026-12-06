@@ -1,5 +1,5 @@
 -- OMNIVEX PostgreSQL row-level security baseline.
--- Apply after creating tables from src/omnivex/db_models.py (Alembic migration).
+-- Apply after migrations 0001_initial_schema.sql, 0002_market_data_bars.sql, and 0003_portfolio_positions.sql.
 -- The application must set this transaction-local variable from verified membership:
 --   SELECT set_config('omnivex.tenant_id', :tenant_id, true);
 -- Never set it from an untrusted request field.
@@ -9,6 +9,7 @@ ALTER TABLE portfolios ENABLE ROW LEVEL SECURITY;
 ALTER TABLE portfolio_snapshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE market_data_bars ENABLE ROW LEVEL SECURITY;
+ALTER TABLE portfolio_positions ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE tenants FORCE ROW LEVEL SECURITY;
 ALTER TABLE memberships FORCE ROW LEVEL SECURITY;
@@ -16,6 +17,7 @@ ALTER TABLE portfolios FORCE ROW LEVEL SECURITY;
 ALTER TABLE portfolio_snapshots FORCE ROW LEVEL SECURITY;
 ALTER TABLE audit_events FORCE ROW LEVEL SECURITY;
 ALTER TABLE market_data_bars FORCE ROW LEVEL SECURITY;
+ALTER TABLE portfolio_positions FORCE ROW LEVEL SECURITY;
 
 CREATE POLICY tenant_isolation_tenants ON tenants
   USING (id = current_setting('omnivex.tenant_id', true))
@@ -39,6 +41,11 @@ CREATE POLICY tenant_isolation_audit ON audit_events
 
 DROP POLICY IF EXISTS tenant_isolation_market_data_bars ON market_data_bars;
 CREATE POLICY tenant_isolation_market_data_bars ON market_data_bars
+  USING (tenant_id = current_setting('omnivex.tenant_id', true))
+  WITH CHECK (tenant_id = current_setting('omnivex.tenant_id', true));
+
+DROP POLICY IF EXISTS tenant_isolation_portfolio_positions ON portfolio_positions;
+CREATE POLICY tenant_isolation_portfolio_positions ON portfolio_positions
   USING (tenant_id = current_setting('omnivex.tenant_id', true))
   WITH CHECK (tenant_id = current_setting('omnivex.tenant_id', true));
 
