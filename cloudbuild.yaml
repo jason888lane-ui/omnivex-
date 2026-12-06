@@ -1,0 +1,88 @@
+substitutions:
+  _REGION: us-central1
+  _AR_REPO: omnivex
+  _SERVICE: omnivex-api
+  _MIGRATION_JOB: omnivex-migrate
+  _RUNTIME_SERVICE_ACCOUNT: ""
+  _INSTANCE_CONNECTION_NAME: ""
+  _DB_SECRET_NAME: omnivex-database-url
+  _OIDC_ISSUER: ""
+  _OIDC_AUDIENCE: ""
+  _OIDC_JWKS_URI: ""
+  _CORS_ORIGINS: ""
+  _GCS_BUCKET: ""
+
+steps:
+  - id: build-api-image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --tag
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/omnivex-api:$SHORT_SHA
+      - .
+
+  - id: push-api-image
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/omnivex-api:$SHORT_SHA
+
+  - id: apply-database-migrations
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        : "${_RUNTIME_SERVICE_ACCOUNT:?Set _RUNTIME_SERVICE_ACCOUNT}"
+        : "${_INSTANCE_CONNECTION_NAME:?Set _INSTANCE_CONNECTION_NAME}"
+        : "${_DB_SECRET_NAME:?Set _DB_SECRET_NAME}"
+        IMAGE="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/omnivex-api:$SHORT_SHA"
+        gcloud run jobs deploy "${_MIGRATION_JOB}" \
+          --image "$$IMAGE" \
+          --region "${_REGION}" \
+          --service-account "${_RUNTIME_SERVICE_ACCOUNT}" \
+          --add-cloudsql-instances "${_INSTANCE_CONNECTION_NAME}" \
+          --set-secrets "OMNIVEX_DATABASE_URL=${_DB_SECRET_NAME}:latest" \
+          --command python \
+          --args scripts/migrate.py \
+          --task-timeout 10m \
+          --max-retries 0
+        gcloud run jobs execute "${_MIGRATION_JOB}" \
+          --region "${_REGION}" \
+          --wait
+
+  - id: deploy-api
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        : "${_RUNTIME_SERVICE_ACCOUNT:?Set _RUNTIME_SERVICE_ACCOUNT}"
+        : "${_INSTANCE_CONNECTION_NAME:?Set _INSTANCE_CONNECTION_NAME}"
+        : "${_DB_SECRET_NAME:?Set _DB_SECRET_NAME}"
+        : "${_OIDC_ISSUER:?Set _OIDC_ISSUER}"
+        : "${_OIDC_AUDIENCE:?Set _OIDC_AUDIENCE}"
+        : "${_OIDC_JWKS_URI:?Set _OIDC_JWKS_URI}"
+        IMAGE="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/omnivex-api:$SHORT_SHA"
+        gcloud run deploy "${_SERVICE}" \
+          --image "$$IMAGE" \
+          --region "${_REGION}" \
+          --platform managed \
+          --service-account "${_RUNTIME_SERVICE_ACCOUNT}" \
+          --add-cloudsql-instances "${_INSTANCE_CONNECTION_NAME}" \
+          --set-secrets "OMNIVEX_DATABASE_URL=${_DB_SECRET_NAME}:latest" \
+          --set-env-vars "OMNIVEX_OIDC_ISSUER=${_OIDC_ISSUER},OMNIVEX_OIDC_AUDIENCE=${_OIDC_AUDIENCE},OMNIVEX_OIDC_JWKS_URI=${_OIDC_JWKS_URI},OMNIVEX_CORS_ORIGINS=${_CORS_ORIGINS},OMNIVEX_GCS_AUDIT_BUCKET=${_GCS_BUCKET},ALPACA_DATA_FEED=iex,ALPACA_DATA_ADJUSTMENT=raw" \
+          --allow-unauthenticated \
+          --port 8080 \
+          --cpu 1 \
+          --memory 1Gi \
+          --concurrency 40 \
+          --min 0 \
+          --max 3 \
+          --timeout 300
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/omnivex-api:$SHORT_SHA
+
+options:
+  logging: CLOUD_LOGGING_ONLY
