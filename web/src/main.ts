@@ -1,5 +1,8 @@
 import * as THREE from "three";
 import { firebaseConfigured, getCurrentIdToken, observeAuth, signInWithGoogle, signOutCurrentUser } from "./auth";
+
+const apiBase = (import.meta.env.VITE_OMNIVEX_API_BASE_URL ?? "").replace(/\\/$/, "");
+const apiUrl = (path: string) => `${apiBase}${path}`;
 import "./style.css";
 
 type Allocation = {
@@ -254,7 +257,7 @@ function renderProfile(): void {
 
 async function loadStrategies(): Promise<void> {
   try {
-    const response = await fetch("/strategies", { headers: { Accept: "application/json" } });
+    const response = await fetch(apiUrl("/strategies"), { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`API returned ${response.status}`);
     profiles = await response.json() as StrategyResponse;
     apiStatus.textContent = "API CONNECTED";
