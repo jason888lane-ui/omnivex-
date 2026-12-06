@@ -58,13 +58,9 @@ Grant the migration service account:
 - `roles/cloudsql.client` on the project.
 - `roles/secretmanager.secretAccessor` on `omnivex-migration-database-url`.
 
-Grant the Cloud Build service account `roles/iam.serviceAccountUser` on both
-service accounts, in addition to its build, Artifact Registry, and Cloud Run
-permissions.
-
 Grant the Cloud Build service account the required Artifact Registry writer,
-Cloud Run admin, Cloud Build, and `roles/iam.serviceAccountUser` permissions.
-Scope permissions to the smallest practical resource set. Do not use the
+Cloud Run admin, Cloud Build, and `roles/iam.serviceAccountUser` permissions
+on both service accounts. Scope permissions to the smallest practical resource set. Do not use the
 default Compute Engine service account as a catch-all administrator.
 
 ## Database secret
@@ -102,7 +98,7 @@ migrations.
 
 ## Build and deploy the API
 
-Create the Artifact Registry repository and runtime service account first.
+Create the Artifact Registry repository and both service accounts first.
 Then submit a build from the repository root. Replace the example values:
 
 ```bash
