@@ -656,3 +656,43 @@ def get_portfolio_price_history(
         "symbols": sorted(prices),
         "source_id": next(iter(source_ids)),
     }
+
+
+def record_agent_recommendation(
+    session: Session,
+    *,
+    tenant_id: str,
+    subject: str,
+    portfolio_id: str,
+    source_id: str,
+    history_observations: int,
+    history_start: str,
+    history_end: str,
+    recommendation: dict,
+) -> str:
+    """Append an audit record for a generated research recommendation."""
+    require_active_membership(session, tenant_id, subject)
+    optimization = recommendation["optimization"]
+    event = AuditEvent(
+        tenant_id=tenant_id,
+        actor_subject=subject,
+        action="agent.recommendation.generated",
+        resource_type="portfolio_recommendation",
+        resource_id=portfolio_id,
+        details={
+            "strategy": recommendation["strategy"],
+            "source_id": source_id,
+            "history_observations": history_observations,
+            "history_start": history_start,
+            "history_end": history_end,
+            "recommended_weights": recommendation["recommended_weights"],
+            "recommended_cash_weight": recommendation["recommended_cash_weight"],
+            "expected_return": optimization["expected_return"],
+            "volatility": optimization["volatility"],
+            "risk_aversion": recommendation["constraints"]["risk_aversion"],
+            "optimizer_converged": optimization["converged"],
+        },
+    )
+    session.add(event)
+    session.commit()
+    return event.id
