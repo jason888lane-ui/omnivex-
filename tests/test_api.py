@@ -120,8 +120,9 @@ def test_portfolio_data_is_not_visible_to_other_tenant():
     try:
         created = client.post("/v1/portfolios", json={"name": "Private"})
         assert created.status_code == 201
-        clear_overrides()
-        install_principal(subject="bob", tenant_id="tenant-beta")
+        app.dependency_overrides[get_current_principal] = lambda: Principal(
+            subject="bob", tenant_id="tenant-beta", issuer="https://issuer.example"
+        )
         assert client.get("/v1/portfolios").json() == []
         assert client.get("/v1/audit").json() == []
     finally:
