@@ -28,7 +28,7 @@ SELECT set_config('omnivex.tenant_id', :verified_tenant_id, true);
 Use a dedicated non-owner application role without `BYPASSRLS`; table owners and superusers can otherwise bypass row security unless correctly constrained. The tenant context must be set again for every transaction because it is transaction-local.
 
 ## Bootstrap and authorization
-`bootstrap_tenant` is an operator-only function for provisioning a tenant and its initial owner. It must not be exposed as a public self-service endpoint. Memberships are unique per tenant and subject; inactive memberships are rejected by repository operations.
+`bootstrap_tenant` is an operator-only provisioning function. It generates the tenant ID before insert, sets the transaction-local RLS context to that ID, then creates the tenant and initial owner membership. It must not be exposed as a public self-service endpoint. Memberships are unique per tenant and subject; inactive memberships are rejected by repository operations.
 
 ## Explicit limitations
 This commit establishes persistence models and tenant-aware repository functions. It does **not** yet wire the repositories into FastAPI request handling, create or run a PostgreSQL database, apply RLS in a live database, or provide an Alembic migration runner. The existing authenticated API still uses verified token context but does not yet consult persisted membership. Those steps are required before storing customer data or claiming production-grade tenant isolation.
