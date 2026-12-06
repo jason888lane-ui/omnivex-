@@ -638,3 +638,29 @@ def test_portfolio_position_requires_authentication():
         json={"quantity": 1, "average_cost": 100},
     )
     assert response.status_code == 401
+
+
+
+def test_portfolio_positions_are_not_visible_to_other_tenants():
+    factory = install_test_database()
+    seed_membership(factory, tenant_id="tenant-alpha", subject="alice")
+    seed_membership(factory, tenant_id="tenant-beta", subject="bob")
+    install_principal(subject="alice", tenant_id="tenant-alpha")
+    try:
+        created = client.post("/v1/portfolios", json={"name": "Alice private"})
+        portfolio_id = created.json()["id"]
+        saved = client.put(
+            f"/v1/portfolios/{portfolio_id}/positions/SPY",
+            json={"quantity": 1, "average_cost": 100},
+        )
+        assert saved.status_code == 200
+
+        app.dependency_overrides[get_current_principal] = lambda: Principal(
+            subject="bob", tenant_id="tenant-beta", issuer="https://issuer.example"
+        )
+        positions = client.get(f"/v1/portfolios/{portfolio_id}/positions")
+        valuation = client.get(f"/v1/portfolios/{portfolio_id}/valuation")
+        assert positions.status_code == 404
+        assert valuation.status_code == 404
+    finally:
+        clear_overrides()
