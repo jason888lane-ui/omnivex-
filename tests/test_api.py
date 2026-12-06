@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from omnivex.api import app
 from omnivex.auth import Principal, get_current_principal
 from omnivex.database import get_session
+from omnivex.merkle import hash_audit_event, verify_merkle_proof
 from omnivex.db_models import Base, Membership, Tenant
 
 client = TestClient(app)
