@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS portfolio_positions (
     portfolio_id varchar(36) NOT NULL,
     symbol varchar(20) NOT NULL,
     quantity numeric(28, 10) NOT NULL CHECK (quantity > 0),
-    average_cost numeric(24, 8) NOT NULL CHECK (average_cost >= 0),
+    average_cost numeric(24, 8) NOT NULL CHECK (average_cost > 0),
     currency varchar(3) NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
