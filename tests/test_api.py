@@ -1,5 +1,5 @@
 import pytest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from omnivex.providers.alpaca import ProviderNotConfiguredError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -664,3 +664,75 @@ def test_portfolio_positions_are_not_visible_to_other_tenants():
         assert valuation.status_code == 404
     finally:
         clear_overrides()
+
+
+
+def test_portfolio_agent_recommendations_use_aligned_raw_history():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        created = client.post(
+            "/v1/portfolios",
+            json={"name": "Research Portfolio", "cash_balance": 1000},
+        )
+        portfolio_id = created.json()["id"]
+
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        bars = []
+        for index in range(60):
+            price = 100.0 + index * 0.5
+            bars.append({
+                "symbol": "SPY",
+                "timestamp": (now - timedelta(days=59 - index)).isoformat(),
+                "interval": "1d",
+                "currency": "USD",
+                "adjustment": "raw",
+                "open": price,
+                "high": price * 1.01,
+                "low": price * 0.99,
+                "close": price,
+                "volume": 1000 + index,
+            })
+        ingested = client.post(
+            "/v1/market-data/ingest",
+            json={
+                "source_id": "alpaca:iex",
+                "source_version": "market-data-v2",
+                "bars": bars,
+            },
+        )
+        assert ingested.status_code == 201
+
+        saved = client.put(
+            f"/v1/portfolios/{portfolio_id}/positions/SPY",
+            json={"quantity": 1, "average_cost": 100},
+        )
+        assert saved.status_code == 200
+
+        aggressive = client.get(
+            f"/v1/portfolios/{portfolio_id}/recommendations/aggressive"
+        )
+        passive = client.get(
+            f"/v1/portfolios/{portfolio_id}/recommendations/passive"
+        )
+        assert aggressive.status_code == 200
+        assert passive.status_code == 200
+
+        aggressive_body = aggressive.json()
+        passive_body = passive.json()
+        assert aggressive_body["history"]["observations"] == 60
+        assert aggressive_body["recommendation"]["strategy"] == "aggressive"
+        assert passive_body["recommendation"]["strategy"] == "passive"
+        assert aggressive_body["execution"] == "disabled"
+        assert aggressive_body["recommendation"]["constraints"]["max_asset_weight"] == 0.55
+        assert passive_body["recommendation"]["constraints"]["max_asset_weight"] == 0.35
+    finally:
+        clear_overrides()
+
+
+def test_portfolio_agent_recommendation_requires_authentication():
+    response = client.get(
+        "/v1/portfolios/portfolio-123/recommendations/aggressive"
+    )
+    assert response.status_code == 401
