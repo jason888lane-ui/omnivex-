@@ -63,3 +63,11 @@ def test_optimizer_rejects_incomplete_covariance():
             {"AAA": 0.1, "BBB": 0.08},
             {"AAA": {"AAA": 0.04}, "BBB": {"BBB": 0.03}},
         )
+
+
+def test_optimizer_rejects_extra_covariance_assets():
+    with pytest.raises(ValueError, match="complete numeric matrix"):
+        optimize_mean_variance(
+            {"AAA": 0.1},
+            {"AAA": {"AAA": 0.04, "BBB": 0.01}, "BBB": {"AAA": 0.01, "BBB": 0.03}},
+        )
