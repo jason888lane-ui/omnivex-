@@ -21,6 +21,7 @@ from .database import get_session
 from .market_data import validate_market_batch
 from .models import Allocation, PortfolioSnapshot
 from .merkle import audit_event_payload, build_merkle_proofs
+from .merkle_anchor import AnchorNotConfiguredError, AnchorWriteError, GCSMerkleAnchor
 from .optimizer import optimize_mean_variance, optimization_result_dict
 from .providers.alpaca import (
     AlpacaMarketDataClient,
@@ -38,6 +39,7 @@ from .repositories import (
     list_market_data_bars,
     list_portfolios,
     record_agent_recommendation,
+    record_merkle_anchor_event,
     record_portfolio_snapshot,
     require_active_membership,
     store_market_data_bars,
@@ -474,6 +476,70 @@ def audit_merkle_root(
         "first_event_id": events[0]["id"] if events else None,
         "last_event_id": events[-1]["id"] if events else None,
         "externally_anchored": False,
+    }
+
+
+
+@app.post("/v1/audit/merkle/anchor")
+def anchor_audit_merkle_root(
+    limit: int = 500,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Anchor a bounded tenant Merkle snapshot to create-only Cloud Storage."""
+    membership = require_active_membership(
+        session, principal.tenant_id, principal.subject
+    )
+    if membership.role not in {"owner", "admin"}:
+        raise HTTPException(
+            status_code=403,
+            detail="Tenant owner or admin role is required to anchor audit roots",
+        )
+    try:
+        rows = list_audit_events(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    events = [audit_event_payload(row) for row in reversed(rows)]
+    root, leaves, _ = build_merkle_proofs(events)
+    root_record = {
+        "algorithm": "SHA-256",
+        "version": "omnivex:audit:v1",
+        "tenant_id": principal.tenant_id,
+        "root": root,
+        "leaf_count": len(leaves),
+        "scope": "latest_n_events_for_authenticated_tenant",
+        "limit": limit,
+        "ordering": "created_at_ascending_then_id_ascending",
+        "first_event_id": events[0]["id"] if events else None,
+        "last_event_id": events[-1]["id"] if events else None,
+    }
+    try:
+        anchor = GCSMerkleAnchor.from_env()
+    except AnchorNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        anchor_result = anchor.write_root(root_record)
+    except AnchorWriteError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    audit_event_id = record_merkle_anchor_event(
+        session,
+        tenant_id=principal.tenant_id,
+        subject=principal.subject,
+        root=root,
+        anchor=anchor_result,
+    )
+    return {
+        **root_record,
+        "anchor": anchor_result,
+        "audit_event_id": audit_event_id,
+        "externally_anchored": True,
     }
 
 
