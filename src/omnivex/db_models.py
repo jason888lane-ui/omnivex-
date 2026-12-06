@@ -82,7 +82,7 @@ class PortfolioPosition(Base):
             "tenant_id", "portfolio_id", "symbol",
         ),
         CheckConstraint("quantity > 0", name="ck_position_quantity_positive"),
-        CheckConstraint("average_cost >= 0", name="ck_position_average_cost_nonnegative"),
+        CheckConstraint("average_cost > 0", name="ck_position_average_cost_positive"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
