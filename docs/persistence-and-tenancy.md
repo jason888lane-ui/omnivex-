@@ -19,7 +19,7 @@ pytest
 ```
 
 ## PostgreSQL row-level security
-Apply `migrations/postgresql_rls.sql` after the schema exists. At the start of every database transaction, the application must set the tenant context from a verified active membership using a transaction-local setting:
+Apply `migrations/postgresql_rls.sql` after the schema exists. After cryptographically verifying the JWT, set the transaction-local tenant context from its signed `omnivex_tenant_id` claim. Then query the membership table within that RLS scope and reject the request unless the subject has an active membership. Do not trust a tenant ID supplied in the request body:
 
 ```sql
 SELECT set_config('omnivex.tenant_id', :verified_tenant_id, true);
