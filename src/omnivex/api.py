@@ -29,12 +29,15 @@ from .providers.alpaca import (
 from .repositories import (
     AuthorizationError,
     DuplicateMarketDataError,
+    calculate_portfolio_valuation,
     create_portfolio,
     list_audit_events,
+    list_portfolio_positions,
     list_market_data_bars,
     list_portfolios,
     require_active_membership,
     store_market_data_bars,
+    upsert_portfolio_position,
 )
 from .risk import DEFAULT_LIMITS, evaluate_allocation
 
@@ -120,6 +123,14 @@ class PortfolioCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=120)
     base_currency: str = Field(default="USD", min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    cash_balance: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+
+
+class PositionUpsert(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quantity: float = Field(gt=0, allow_inf_nan=False)
+    average_cost: float = Field(ge=0, allow_inf_nan=False)
+    currency: str = Field(default="USD", min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
 
 
 def get_authorized_principal(
@@ -166,6 +177,7 @@ def portfolios(
             "id": row.id,
             "name": row.name,
             "base_currency": row.base_currency,
+            "cash_balance": float(row.cash_balance),
             "created_at": row.created_at,
             "updated_at": row.updated_at,
         }
@@ -187,6 +199,7 @@ def create_portfolio_route(
             subject=principal.subject,
             name=request.name,
             base_currency=request.base_currency,
+            cash_balance=request.cash_balance,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -194,9 +207,94 @@ def create_portfolio_route(
         "id": row.id,
         "name": row.name,
         "base_currency": row.base_currency,
+        "cash_balance": float(row.cash_balance),
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
+
+
+
+@app.get("/v1/portfolios/{portfolio_id}/positions")
+def portfolio_positions(
+    portfolio_id: str,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> list[dict[str, Any]]:
+    """List manually maintained positions for a tenant-owned portfolio."""
+    try:
+        rows = list_portfolio_positions(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            portfolio_id=portfolio_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return [
+        {
+            "id": row.id,
+            "symbol": row.symbol,
+            "quantity": float(row.quantity),
+            "average_cost": float(row.average_cost),
+            "currency": row.currency,
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+        }
+        for row in rows
+    ]
+
+
+@app.put("/v1/portfolios/{portfolio_id}/positions/{symbol}")
+def save_portfolio_position(
+    portfolio_id: str,
+    symbol: str,
+    request: PositionUpsert,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    """Create or update a long-only position and append an audit event."""
+    try:
+        row = upsert_portfolio_position(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            portfolio_id=portfolio_id,
+            symbol=symbol,
+            quantity=request.quantity,
+            average_cost=request.average_cost,
+            currency=request.currency,
+        )
+    except ValueError as exc:
+        status_code = 404 if str(exc) == "portfolio not found" else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "id": row.id,
+        "portfolio_id": row.portfolio_id,
+        "symbol": row.symbol,
+        "quantity": float(row.quantity),
+        "average_cost": float(row.average_cost),
+        "currency": row.currency,
+        "updated_at": row.updated_at,
+    }
+
+
+@app.get("/v1/portfolios/{portfolio_id}/valuation")
+def portfolio_valuation(
+    portfolio_id: str,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Value positions from the latest stored daily bars; missing prices stay missing."""
+    try:
+        valuation = calculate_portfolio_valuation(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            portfolio_id=portfolio_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404 if str(exc) == "portfolio not found" else 422, detail=str(exc)) from exc
+    return {"tenant_id": principal.tenant_id, **valuation}
 
 
 @app.get("/v1/audit")
