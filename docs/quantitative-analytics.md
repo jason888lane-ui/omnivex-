@@ -1,4 +1,4 @@
-# Quantitative Analytics and Portfolio Optimization
+# Quantitative Analytics, Optimization, and Market Data
 
 ## Historical portfolio analytics
 
@@ -51,12 +51,31 @@ production-grade solver or walk-forward test set.
 
 Authenticated API route: `POST /v1/optimization/mean-variance`.
 
+## Market-data validation ingress
+
+`omnivex.market_data.validate_market_batch` validates externally supplied OHLCV
+bars. It checks symbol and currency formats, timezone-aware timestamps, OHLC ranges,
+finite positive prices, non-negative volume, duplicate bars, consistent intervals,
+source identifiers, and data age. It reports the declared adjustment basis and
+whether the latest observation is stale.
+
+Authenticated API route: `POST /v1/market-data/validate`.
+
+This endpoint is a validation boundary only. It does not fetch data, verify provider
+credentials or licensing, establish the truth of a source's claims, or persist prices.
+A production adapter must authenticate with a licensed provider, record provider
+request IDs and exchange timestamps, apply corporate-action policy, persist raw and
+normalized observations, and monitor feed health.
+
 ## Input contract
 
-All asset series must contain the same number of at least three finite, positive prices.
-Weights must match the supplied symbols, be non-negative, and sum to one with cash.
-The API accepts prices only as caller-provided input; data provenance and timestamps
-must be recorded by any future market-data adapter before these results are used.
+All historical asset series must contain the same number of at least three finite,
+positive prices. Weights must match the supplied symbols, be non-negative, and sum to
+one with cash. Historical analytics accept prices only as caller-provided input.
+
+Market-data bars require an explicit source ID and version, timezone-aware timestamp,
+interval, currency, adjustment basis, OHLC prices, and volume. Staleness is reported
+relative to the configured maximum age.
 
 ## Limitations
 
@@ -68,10 +87,11 @@ will make money or that an allocation is suitable for a particular investor.
 
 ## Next production gates
 
-1. Add licensed, timestamped market-data adapters with source and adjustment metadata.
-2. Add PostgreSQL integration tests with RLS enabled and a non-owner application role.
-3. Add independent model validation, walk-forward evaluation, and out-of-sample reports.
-4. Benchmark the optimizer against a trusted classical solver and stress its numerical edge cases.
-5. Add operational monitoring, key rotation, rate limits, backups, and incident runbooks.
-6. Keep broker execution disabled until explicit authorization, order idempotency,
+1. Add licensed, timestamped market-data provider adapters and provider authentication.
+2. Persist immutable raw and normalized market observations with source metadata.
+3. Add PostgreSQL integration tests with RLS enabled and a non-owner application role.
+4. Add independent model validation, walk-forward evaluation, and out-of-sample reports.
+5. Benchmark the optimizer against a trusted classical solver and stress its numerical edge cases.
+6. Add operational monitoring, key rotation, rate limits, backups, and incident runbooks.
+7. Keep broker execution disabled until explicit authorization, order idempotency,
    reconciliation, kill switches, and independent security review are complete.
