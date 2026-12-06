@@ -47,6 +47,7 @@ steps:
           --service-account "${_MIGRATION_SERVICE_ACCOUNT}" \
           --add-cloudsql-instances "${_INSTANCE_CONNECTION_NAME}" \
           --set-secrets "OMNIVEX_DATABASE_URL=${_MIGRATION_DB_SECRET_NAME}:latest" \
+          --set-env-vars "OMNIVEX_RUNTIME_DB_ROLE=${_RUNTIME_DB_ROLE}" \
           --command python \
           --args scripts/migrate.py \
           --task-timeout 10m \
