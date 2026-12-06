@@ -6,8 +6,8 @@ from omnivex.agents import build_historical_recommendation
 
 def make_prices():
     rng = np.random.default_rng(73)
-    first = 100 * np.exp(np.cumsum(rng.normal(0.0005, 0.01, 120)))
-    second = 80 * np.exp(np.cumsum(rng.normal(0.0003, 0.008, 120)))
+    first = 100 * np.exp(np.cumsum(rng.normal(0.0005, 0.01, 300)))
+    second = 80 * np.exp(np.cumsum(rng.normal(0.0003, 0.008, 300)))
     return {
         "SPY": first.tolist(),
         "QQQ": second.tolist(),
@@ -43,8 +43,8 @@ def test_aggressive_and_passive_agents_apply_distinct_constraints():
     assert passive["research_only"] is True
 
 
-def test_agent_requires_at_least_60_aligned_prices():
-    prices = {"SPY": [100 + i for i in range(59)]}
+def test_agent_requires_at_least_252_aligned_prices():
+    prices = {"SPY": [100 + i for i in range(251)]}
 
     with pytest.raises(ValueError, match="60 aligned daily prices"):
         build_historical_recommendation(
@@ -56,7 +56,7 @@ def test_agent_requires_at_least_60_aligned_prices():
 
 
 def test_agent_rejects_unknown_strategy():
-    prices = {"SPY": [100 + i for i in range(60)]}
+    prices = {"SPY": [100 + i for i in range(252)]}
 
     with pytest.raises(ValueError, match="aggressive or passive"):
         build_historical_recommendation(
