@@ -119,6 +119,8 @@ class MarketDataBar(Base):
         ),
         CheckConstraint("open > 0 AND high > 0 AND low > 0 AND close > 0", name="ck_market_bar_prices_positive"),
         CheckConstraint("volume >= 0", name="ck_market_bar_volume_nonnegative"),
+        CheckConstraint("interval IN ('1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1mo')", name="ck_market_bar_interval"),
+        CheckConstraint("adjustment_basis IN ('raw', 'split_adjusted', 'dividend_adjusted', 'total_return_adjusted', 'split_and_dividend_adjusted')", name="ck_market_bar_adjustment_basis"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
