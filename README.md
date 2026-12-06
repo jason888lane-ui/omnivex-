@@ -1,5 +1,6 @@
 # OMNIVEX
 ### Beyond Prediction. Into Precision.
+
 Autonomous Quantitative Financial Intelligence
 
 OMNIVEX is a modular investment research and portfolio-control platform. Its design separates strategy generation, portfolio construction, risk authorization, execution, and audit evidence.
@@ -31,7 +32,14 @@ uvicorn omnivex.api:app --reload
 
 API docs: http://127.0.0.1:8000/docs
 
-## Authentication and tenant context\nPrivate API routes require RS256 Bearer JWT verification. Configure the Firebase / Google Identity Platform issuer, audience, and JWKS URL using `.env.example`. Tokens must carry a server-issued `omnivex_tenant_id` custom claim. See [identity and tenancy](docs/identity-and-tenancy.md). This is verified identity context, not yet complete persisted multi-tenant authorization; there is no customer portfolio database in this milestone.\n\nPrivate endpoints: `GET /v1/me` and `POST /v1/risk/evaluate`. Public endpoints: `GET /health` and `GET /strategies`.\n\n## Current capabilities
+## Authentication and tenant context
+Private API routes require RS256 Bearer JWT verification. Configure the Firebase / Google Identity Platform issuer, audience, and JWKS URL using `.env.example`. Tokens must carry a server-issued `omnivex_tenant_id` custom claim. See [identity and tenancy](docs/identity-and-tenancy.md).
+
+This is verified identity context, not yet complete persisted multi-tenant authorization. There is no customer portfolio database in this milestone.
+
+Private endpoints: `GET /v1/me` and `POST /v1/risk/evaluate`. Public endpoints: `GET /health` and `GET /strategies`.
+
+## Current capabilities
 - Separate aggressive and passive strategy profiles.
 - Deterministic portfolio allocation normalization.
 - Concentration, drawdown, and exposure controls.
