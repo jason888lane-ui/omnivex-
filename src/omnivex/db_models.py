@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import (
-    Boolean, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, JSON,
-    Numeric, String, UniqueConstraint,
+    Boolean, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index,
+    JSON, Numeric, String, UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -113,6 +113,12 @@ class MarketDataBar(Base):
             "ix_market_bars_tenant_symbol_time",
             "tenant_id", "symbol", "interval", "observed_at",
         ),
+        CheckConstraint(
+            "high >= open AND high >= low AND high >= close AND low <= open AND low <= close",
+            name="ck_market_bar_ohlc_range",
+        ),
+        CheckConstraint("open > 0 AND high > 0 AND low > 0 AND close > 0", name="ck_market_bar_prices_positive"),
+        CheckConstraint("volume >= 0", name="ck_market_bar_volume_nonnegative"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
