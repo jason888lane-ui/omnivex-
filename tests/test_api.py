@@ -204,3 +204,49 @@ def test_audit_limit_is_validated():
         assert client.get("/v1/audit?limit=999").status_code == 422
     finally:
         clear_overrides()
+
+
+def test_historical_analytics_requires_authentication():
+    response = client.post(
+        "/v1/analytics/historical",
+        json={"prices": {"AAA": [100, 101, 102]}, "weights": {"AAA": 1.0}},
+    )
+    assert response.status_code == 401
+
+
+def test_historical_analytics_requires_active_membership_and_returns_metrics():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        response = client.post(
+            "/v1/analytics/historical",
+            json={
+                "prices": {"AAA": [100, 101, 102], "BBB": [100, 99, 101]},
+                "weights": {"AAA": 0.6, "BBB": 0.3},
+                "cash_weight": 0.1,
+                "annual_risk_free_rate": 0.03,
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["tenant_id"] == "tenant-alpha"
+        assert body["observations"] == 3
+        assert "annualized_volatility" in body
+        assert body["execution"] == "disabled"
+    finally:
+        clear_overrides()
+
+
+def test_historical_analytics_rejects_invalid_weights():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        response = client.post(
+            "/v1/analytics/historical",
+            json={"prices": {"AAA": [100, 101, 102]}, "weights": {"AAA": 0.5}},
+        )
+        assert response.status_code == 422
+    finally:
+        clear_overrides()
