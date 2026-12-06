@@ -176,32 +176,33 @@ def store_market_data_bars(
             )
             for bar in normalized_bars
         ]
-        rows = session.execute(
-            select(
-                MarketDataBar.symbol,
-                MarketDataBar.interval,
-                MarketDataBar.observed_at,
-                MarketDataBar.adjustment_basis,
-            ).where(
-                MarketDataBar.tenant_id == tenant_id,
-                MarketDataBar.source_id == source_id,
-                tuple_(
+        for offset in range(0, len(keys), 200):
+            rows = session.execute(
+                select(
                     MarketDataBar.symbol,
                     MarketDataBar.interval,
                     MarketDataBar.observed_at,
                     MarketDataBar.adjustment_basis,
-                ).in_(keys),
-            )
-        ).all()
-        for symbol, interval, observed_at, adjustment in rows:
-            if observed_at.tzinfo is None or observed_at.utcoffset() is None:
-                observed_at = observed_at.replace(tzinfo=timezone.utc)
-            existing_keys.add((
-                symbol,
-                interval,
-                observed_at.astimezone(timezone.utc).isoformat(),
-                adjustment,
-            ))
+                ).where(
+                    MarketDataBar.tenant_id == tenant_id,
+                    MarketDataBar.source_id == source_id,
+                    tuple_(
+                        MarketDataBar.symbol,
+                        MarketDataBar.interval,
+                        MarketDataBar.observed_at,
+                        MarketDataBar.adjustment_basis,
+                    ).in_(keys[offset:offset + 200]),
+                )
+            ).all()
+            for symbol, interval, observed_at, adjustment in rows:
+                if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+                    observed_at = observed_at.replace(tzinfo=timezone.utc)
+                existing_keys.add((
+                    symbol,
+                    interval,
+                    observed_at.astimezone(timezone.utc).isoformat(),
+                    adjustment,
+                ))
 
     new_bars = []
     duplicates_skipped = 0
