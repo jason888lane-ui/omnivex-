@@ -90,7 +90,7 @@ class AlpacaMarketDataClient:
             api_key,
             api_secret,
             feed=os.getenv("ALPACA_DATA_FEED", "iex").lower(),
-            adjustment=os.getenv("ALPACA_DATA_ADJUSTMENT", "all").lower(),
+            adjustment=os.getenv("ALPACA_DATA_ADJUSTMENT", "raw").lower(),
         )
 
     def close(self) -> None:
