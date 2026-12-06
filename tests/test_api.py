@@ -483,6 +483,14 @@ def test_alpaca_provider_route_fetches_and_persists_data(monkeypatch):
         assert report["stored_observations"] == 1
         assert fake.closed is True
         assert len(client.get("/v1/market-data/SPY").json()["observations"]) == 1
+
+        repeated = client.post(
+            "/v1/market-data/providers/alpaca/SPY/sync"
+            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
+        )
+        assert repeated.status_code == 200
+        assert repeated.json()["report"]["stored_observations"] == 0
+        assert repeated.json()["report"]["duplicates_skipped"] == 1
     finally:
         clear_overrides()
 
