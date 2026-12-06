@@ -57,3 +57,32 @@ Live market-data adapters, broker integrations, FastAPI database integration, pr
 
 ## Investment disclaimer
 OMNIVEX does not guarantee profits, returns, or capital preservation. Historical performance and simulated results do not establish future results. This software is not yet authorized for live trading.
+
+
+## Historical quantitative analytics (v0.4.0)
+
+The authenticated `POST /v1/analytics/historical` endpoint analyzes aligned,
+caller-supplied historical prices. It returns cumulative and annualized return,
+annualized volatility, Sharpe ratio, maximum drawdown, an equity curve, annualized
+covariance, and pairwise correlations. It never downloads or fabricates market data.
+See [quantitative analytics](docs/quantitative-analytics.md) for the input contract,
+methodology, limitations, and production gates.
+
+Example request:
+
+```json
+{
+  "prices": {"SPY": [500, 502, 499], "BND": [70, 70.1, 70.2]},
+  "weights": {"SPY": 0.6, "BND": 0.3},
+  "cash_weight": 0.1,
+  "annual_risk_free_rate": 0.03
+}
+```
+
+## Release boundary
+
+This repository is a research and portfolio-control foundation, not a launched
+investment service. No customer funds are held, no orders are routed, and no return
+target is promised. Do not enable live trading until market-data provenance, broker
+authorization, regulatory obligations, operational controls, independent security
+review, and production reconciliation are complete.
