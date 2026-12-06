@@ -331,6 +331,7 @@ async function verifyTenantAccess(user: import("firebase/auth").User): Promise<v
   authStatus.textContent = "VERIFYING TENANT ACCESS";
   authEmail.textContent = user.email ?? user.uid;
   tenantStatus.textContent = "Checking the signed identity token and active tenant membership.";
+  signInButton.hidden = true;
   signOutButton.hidden = false;
 
   const token = await user.getIdToken();
@@ -402,6 +403,7 @@ if (!firebaseConfigured) {
       authStatus.textContent = "SIGNED OUT";
       authEmail.textContent = "No account signed in";
       tenantStatus.textContent = "Sign in with Google. Private features remain unavailable until tenant membership is provisioned.";
+      signInButton.hidden = false;
       signOutButton.hidden = true;
       portfolioWorkspace.hidden = true;
       return;
