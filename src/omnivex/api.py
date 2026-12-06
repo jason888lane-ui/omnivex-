@@ -1,5 +1,9 @@
-"""Read-only OMNIVEX API. No brokerage or order execution routes exist."""
-from fastapi import Depends, FastAPI, HTTPException
+"""Read-only research and tenant-scoped portfolio API. Trading is disabled."""
+from datetime import datetime
+from typing import Any
+
+from fastapi import Depends, FastAPI, HTTPException, status
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from . import __version__
@@ -7,7 +11,13 @@ from .agents import aggressive_allocation, passive_allocation
 from .auth import Principal, get_current_principal
 from .database import get_session
 from .models import Allocation, PortfolioSnapshot
-from .repositories import AuthorizationError, require_active_membership
+from .repositories import (
+    AuthorizationError,
+    create_portfolio,
+    list_audit_events,
+    list_portfolios,
+    require_active_membership,
+)
 from .risk import DEFAULT_LIMITS, evaluate_allocation
 
 app = FastAPI(
@@ -15,6 +25,12 @@ app = FastAPI(
     version=__version__,
     description="Authenticated quantitative research API. Live trading is disabled.",
 )
+
+
+class PortfolioCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    base_currency: str = Field(default="USD", min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
 
 
 def get_authorized_principal(
@@ -47,6 +63,78 @@ def strategies() -> dict[str, Allocation]:
 def me(principal: Principal = Depends(get_authorized_principal)) -> dict[str, str]:
     """Return verified identity and tenant context, never credentials."""
     return {"subject": principal.subject, "tenant_id": principal.tenant_id}
+
+
+@app.get("/v1/portfolios")
+def portfolios(
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> list[dict[str, Any]]:
+    """List only portfolios owned by the caller's verified tenant."""
+    rows = list_portfolios(session, tenant_id=principal.tenant_id, subject=principal.subject)
+    return [
+        {
+            "id": row.id,
+            "name": row.name,
+            "base_currency": row.base_currency,
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+        }
+        for row in rows
+    ]
+
+
+@app.post("/v1/portfolios", status_code=status.HTTP_201_CREATED)
+def create_portfolio_route(
+    request: PortfolioCreate,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict[str, Any]:
+    """Create a tenant-scoped portfolio and append an audit event."""
+    try:
+        row = create_portfolio(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            name=request.name,
+            base_currency=request.base_currency,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "id": row.id,
+        "name": row.name,
+        "base_currency": row.base_currency,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+    }
+
+
+@app.get("/v1/audit")
+def audit_events(
+    limit: int = 100,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> list[dict[str, Any]]:
+    """Read tenant-scoped audit history; no mutation endpoint is exposed."""
+    try:
+        rows = list_audit_events(
+            session, tenant_id=principal.tenant_id, subject=principal.subject, limit=limit
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return [
+        {
+            "id": row.id,
+            "actor_subject": row.actor_subject,
+            "action": row.action,
+            "resource_type": row.resource_type,
+            "resource_id": row.resource_id,
+            "details": row.details,
+            "created_at": row.created_at,
+        }
+        for row in rows
+    ]
 
 
 @app.post("/v1/risk/evaluate")
