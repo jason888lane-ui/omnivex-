@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 import psycopg
+from psycopg import sql
 
 
 MIGRATIONS = (
@@ -63,6 +64,56 @@ def apply_migrations(dsn: str, migrations_dir: Path | None = None) -> list[str]:
     return applied
 
 
+def grant_runtime_privileges(connection: psycopg.Connection, role_name: str) -> None:
+    """Grant least-privilege table access to a separate non-owner runtime role."""
+    role = role_name.strip()
+    if not role:
+        raise ValueError("OMNIVEX_RUNTIME_DB_ROLE is required")
+
+    role_info = connection.execute(
+        """
+        SELECT rolsuper, rolbypassrls
+        FROM pg_roles
+        WHERE rolname = %s
+        """,
+        (role,),
+    ).fetchone()
+    if role_info is None:
+        raise ValueError(f"runtime database role does not exist: {role}")
+    if role_info[0] or role_info[1]:
+        raise ValueError("runtime database role must not be SUPERUSER or BYPASSRLS")
+
+    with connection.transaction():
+        connection.execute(
+            sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                sql.Identifier(connection.info.dbname),
+                sql.Identifier(role),
+            )
+        )
+        connection.execute(
+            sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(
+                sql.Identifier(role)
+            )
+        )
+        connection.execute(
+            sql.SQL(
+                "GRANT SELECT ON TABLE tenants, memberships, portfolios, "
+                "portfolio_positions, portfolio_snapshots, audit_events, market_data_bars TO {}"
+            ).format(sql.Identifier(role))
+        )
+        connection.execute(
+            sql.SQL(
+                "GRANT INSERT ON TABLE portfolios, portfolio_positions, "
+                "portfolio_snapshots, audit_events, market_data_bars TO {}"
+            ).format(sql.Identifier(role))
+        )
+        connection.execute(
+            sql.SQL("GRANT UPDATE ON TABLE portfolios, portfolio_positions TO {}").format(
+                sql.Identifier(role)
+            )
+        )
+
+
 def main() -> None:
     raw_url = os.getenv("OMNIVEX_DATABASE_URL", "")
     if not raw_url.strip():
@@ -70,6 +121,9 @@ def main() -> None:
     try:
         dsn = normalize_dsn(raw_url)
         applied = apply_migrations(dsn)
+        runtime_role = os.getenv("OMNIVEX_RUNTIME_DB_ROLE", "")
+        with psycopg.connect(dsn, autocommit=True) as connection:
+            grant_runtime_privileges(connection, runtime_role)
     except Exception as exc:
         raise SystemExit(f"OMNIVEX migration failed: {exc}") from exc
 
