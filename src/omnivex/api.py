@@ -1,5 +1,4 @@
 """Read-only research and tenant-scoped portfolio API. Trading is disabled."""
-from datetime import datetime
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, status
