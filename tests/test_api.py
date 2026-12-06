@@ -345,3 +345,39 @@ def test_market_data_validation_reports_provenance_without_persisting():
         assert response.json()["execution"] == "disabled"
     finally:
         clear_overrides()
+
+
+def test_backtest_endpoint_requires_authentication():
+    response = client.post(
+        "/v1/backtests/fixed-allocation",
+        json={
+            "asset_returns": {"AAA": [0.01, -0.01]},
+            "target_weights": {"AAA": 1.0},
+        },
+    )
+    assert response.status_code == 401
+
+
+def test_backtest_endpoint_runs_historical_research_only():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        response = client.post(
+            "/v1/backtests/fixed-allocation",
+            json={
+                "asset_returns": {"AAA": [0.01, -0.01] * 10},
+                "target_weights": {"AAA": 0.9},
+                "cash_weight": 0.1,
+                "rebalance_every": 5,
+                "transaction_cost_bps": 10,
+                "slippage_bps": 5,
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["result_type"] == "historical_research"
+        assert body["execution"] == "disabled"
+        assert body["backtest"]["observations"] == 20
+    finally:
+        clear_overrides()
