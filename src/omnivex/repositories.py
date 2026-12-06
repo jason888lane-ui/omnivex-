@@ -559,7 +559,7 @@ def get_portfolio_price_history(
     limit: int = 504,
     minimum_observations: int = 60,
 ) -> dict:
-    """Return aligned raw daily close histories for every position in a tenant portfolio."""
+    """Return aligned raw daily close histories from one consistent source."""
     require_active_membership(session, tenant_id, subject)
     if not 60 <= limit <= 2000:
         raise ValueError("history limit must be between 60 and 2000")
@@ -587,9 +587,10 @@ def get_portfolio_price_history(
         raise ValueError("portfolio has no positions")
 
     histories: dict[str, dict[str, float]] = {}
+    source_ids: set[str] = set()
     for position in positions:
-        rows = session.execute(
-            select(MarketDataBar.observed_at, MarketDataBar.close)
+        source_id = session.scalar(
+            select(MarketDataBar.source_id)
             .where(
                 MarketDataBar.tenant_id == tenant_id,
                 MarketDataBar.symbol == position.symbol,
@@ -597,7 +598,24 @@ def get_portfolio_price_history(
                 MarketDataBar.currency == position.currency,
                 MarketDataBar.adjustment_basis == "raw",
             )
-            .order_by(MarketDataBar.observed_at.desc())
+            .order_by(MarketDataBar.observed_at.desc(), MarketDataBar.ingested_at.desc())
+            .limit(1)
+        )
+        if source_id is None:
+            raise ValueError(f"{position.symbol} has no raw daily market data")
+        source_ids.add(source_id)
+
+        rows = session.execute(
+            select(MarketDataBar.observed_at, MarketDataBar.close)
+            .where(
+                MarketDataBar.tenant_id == tenant_id,
+                MarketDataBar.source_id == source_id,
+                MarketDataBar.symbol == position.symbol,
+                MarketDataBar.interval == "1d",
+                MarketDataBar.currency == position.currency,
+                MarketDataBar.adjustment_basis == "raw",
+            )
+            .order_by(MarketDataBar.observed_at.desc(), MarketDataBar.ingested_at.desc())
             .limit(limit)
         ).all()
         values: dict[str, float] = {}
@@ -605,12 +623,15 @@ def get_portfolio_price_history(
             if observed_at.tzinfo is None or observed_at.utcoffset() is None:
                 observed_at = observed_at.replace(tzinfo=timezone.utc)
             key = observed_at.astimezone(timezone.utc).isoformat()
-            values[key] = float(close)
+            values.setdefault(key, float(close))
         if len(values) < minimum_observations:
             raise ValueError(
                 f"{position.symbol} has fewer than {minimum_observations} raw daily prices"
             )
         histories[position.symbol] = values
+
+    if len(source_ids) != 1:
+        raise ValueError("all portfolio symbols must use the same market-data source")
 
     common_timestamps = set.intersection(
         *(set(values) for values in histories.values())
@@ -633,4 +654,5 @@ def get_portfolio_price_history(
         "start": timestamps[0],
         "end": timestamps[-1],
         "symbols": sorted(prices),
+        "source_id": next(iter(source_ids)),
     }
