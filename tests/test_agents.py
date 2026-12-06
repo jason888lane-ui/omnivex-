@@ -46,7 +46,7 @@ def test_aggressive_and_passive_agents_apply_distinct_constraints():
 def test_agent_requires_at_least_252_aligned_prices():
     prices = {"SPY": [100 + i for i in range(251)]}
 
-    with pytest.raises(ValueError, match="60 aligned daily prices"):
+    with pytest.raises(ValueError, match="252 aligned daily prices"):
         build_historical_recommendation(
             prices,
             {"SPY": 0.8},
