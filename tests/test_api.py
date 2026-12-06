@@ -484,3 +484,62 @@ def test_alpaca_provider_route_fetches_and_persists_data(monkeypatch):
         assert len(client.get("/v1/market-data/SPY").json()["observations"]) == 1
     finally:
         clear_overrides()
+
+
+
+def test_alpaca_provider_route_requires_authentication():
+    response = client.get(
+        "/v1/market-data/providers/alpaca/SPY"
+        "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
+    )
+    assert response.status_code == 401
+
+
+def test_alpaca_provider_route_fetches_and_persists_data(monkeypatch):
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+
+    class FakeProvider:
+        feed = "iex"
+
+        def fetch_bars(self, symbol, *, timeframe, start, end, limit):
+            assert symbol == "SPY"
+            assert timeframe == "1Day"
+            return [{
+                "symbol": "SPY",
+                "timestamp": datetime(2026, 12, 6, 14, 0, tzinfo=timezone.utc),
+                "interval": "1d",
+                "currency": "USD",
+                "adjustment": "split_and_dividend_adjusted",
+                "open": 100,
+                "high": 105,
+                "low": 99,
+                "close": 103,
+                "volume": 1000,
+            }]
+
+        def close(self):
+            self.closed = True
+
+    fake = FakeProvider()
+    monkeypatch.setattr(
+        "omnivex.api.AlpacaMarketDataClient.from_env",
+        staticmethod(lambda: fake),
+    )
+    try:
+        response = client.get(
+            "/v1/market-data/providers/alpaca/SPY"
+            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
+        )
+        assert response.status_code == 200
+        report = response.json()["report"]
+        assert report["provider"] == "alpaca"
+        assert report["feed"] == "iex"
+        assert report["provider_authenticated"] is True
+        assert report["persisted"] is True
+        assert report["stored_observations"] == 1
+        assert fake.closed is True
+        assert len(client.get("/v1/market-data/SPY").json()["observations"]) == 1
+    finally:
+        clear_overrides()
