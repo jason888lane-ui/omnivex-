@@ -60,3 +60,30 @@ h2{font-size:17px;font-weight:600;letter-spacing:-.02em;margin:0}
 footer{display:flex;justify-content:space-between;gap:20px;padding:28px 2px 0;color:#56677d;font:9px "DM Mono",monospace;letter-spacing:.1em}
 @media(max-width:900px){.dashboard{grid-template-columns:1fr}.detail-panel{min-height:340px}.lower-grid{grid-template-columns:1fr 1fr}.lower-grid .metric-card:last-child{grid-column:1/-1}}
 @media(max-width:600px){.shell{padding-top:34px}.intro{align-items:flex-start;flex-direction:column}.mode-switch{width:100%}.mode-button{flex:1}#scene{height:330px}.panel-heading{padding:16px}.lower-grid{grid-template-columns:1fr}.lower-grid .metric-card:last-child{grid-column:auto}.topbar{padding:0 18px}.topbar-right{font-size:8px;gap:6px}.version{display:none}footer{flex-direction:column}}
+
+
+.account-strip,.portfolio-workspace{background:linear-gradient(145deg,rgba(17,27,42,.96),rgba(11,17,28,.96));border:1px solid #273449;border-radius:13px;margin:0 0 16px;padding:20px 24px}
+.account-strip{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.account-copy{min-width:0}
+.account-copy .eyebrow{margin-bottom:7px}
+.account-copy strong{display:block;font:11px "DM Mono",monospace;letter-spacing:.12em;color:#9de8dc}
+.account-email{display:block;color:#c4d0df;font-size:12px;margin-top:7px}
+.account-note{color:#8294aa;font-size:11px;line-height:1.6;margin:8px 0 0}
+.account-actions{display:flex;gap:8px;flex-shrink:0}
+.account-button{border:1px solid #35465c;border-radius:7px;background:#111d2d;color:#c9d5e4;padding:11px 14px;font:10px "DM Mono",monospace;letter-spacing:.08em;cursor:pointer}
+.account-button.primary{border-color:#4b8b80;background:#173b3c;color:#a9eee1}
+.account-button:disabled{opacity:.4;cursor:not-allowed}
+.portfolio-workspace{margin-top:0}
+.workspace-heading{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.workspace-heading .eyebrow{margin-bottom:6px}
+.workspace-heading h2{font-size:20px}
+.workspace-lock{font:9px "DM Mono",monospace;letter-spacing:.1em;color:#83d7c7}
+.portfolio-form{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0}
+.portfolio-form label{font-size:11px;color:#aab8c9}
+.portfolio-form input{min-width:220px;flex:1;border:1px solid #35465c;border-radius:7px;background:#0b1320;color:#e8edf5;padding:11px 12px;font:12px Manrope,system-ui,sans-serif}
+.portfolio-form input:focus{outline:1px solid #68d5c1;border-color:#68d5c1}
+.portfolio-list{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.portfolio-list li{padding:12px 14px;border:1px solid #2a394e;border-radius:8px;background:#0c1522;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.portfolio-list strong{font-size:12px;font-weight:600;color:#dce6f1}
+.portfolio-list span{font:9px "DM Mono",monospace;color:#8294aa}
+@media(max-width:700px){.account-strip{align-items:flex-start;flex-direction:column;padding:18px}.account-actions{width:100%}.account-button{flex:1}.workspace-heading{align-items:flex-start;flex-direction:column}.portfolio-form{align-items:stretch;flex-direction:column}.portfolio-form input{min-width:0;width:100%}}
