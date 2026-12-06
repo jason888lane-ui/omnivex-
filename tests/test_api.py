@@ -756,3 +756,50 @@ def test_portfolio_agent_recommendation_requires_authentication():
         "/v1/portfolios/portfolio-123/recommendations/aggressive"
     )
     assert response.status_code == 401
+
+
+
+def test_audit_merkle_root_and_event_inclusion_proof():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        created = client.post("/v1/portfolios", json={"name": "Merkle test"})
+        assert created.status_code == 201
+
+        events = client.get("/v1/audit").json()
+        event_id = events[0]["id"]
+        root_response = client.get("/v1/audit/merkle")
+        proof_response = client.get(f"/v1/audit/{event_id}/proof")
+
+        assert root_response.status_code == 200
+        assert proof_response.status_code == 200
+        root = root_response.json()
+        proof = proof_response.json()
+        assert root["root"] == proof["root"]
+        assert root["leaf_count"] == proof["leaf_count"]
+        assert proof["externally_anchored"] is False
+
+        leaf = hash_audit_event(proof["event"])
+        assert leaf == proof["leaf_hash"]
+        assert verify_merkle_proof(leaf, proof["proof"], proof["root"])
+    finally:
+        clear_overrides()
+
+
+def test_audit_merkle_proof_is_tenant_scoped():
+    factory = install_test_database()
+    seed_membership(factory, tenant_id="tenant-alpha", subject="alice")
+    seed_membership(factory, tenant_id="tenant-beta", subject="bob")
+    install_principal(subject="alice", tenant_id="tenant-alpha")
+    try:
+        created = client.post("/v1/portfolios", json={"name": "Alice audit"})
+        event_id = client.get("/v1/audit").json()[0]["id"]
+
+        app.dependency_overrides[get_current_principal] = lambda: Principal(
+            subject="bob", tenant_id="tenant-beta", issuer="https://issuer.example"
+        )
+        response = client.get(f"/v1/audit/{event_id}/proof")
+        assert response.status_code == 404
+    finally:
+        clear_overrides()
