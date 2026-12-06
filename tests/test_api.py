@@ -804,3 +804,59 @@ def test_audit_merkle_proof_is_tenant_scoped():
         assert response.status_code == 404
     finally:
         clear_overrides()
+
+
+
+def test_owner_can_anchor_tenant_merkle_root(monkeypatch):
+    factory = install_test_database()
+    seed_membership(factory)
+    with factory() as session:
+        membership = session.query(Membership).filter_by(
+            tenant_id="tenant-alpha", subject="user-123"
+        ).one()
+        membership.role = "owner"
+        session.commit()
+    install_principal()
+
+    class FakeAnchor:
+        def __init__(self):
+            self.record = None
+
+        def write_root(self, record):
+            self.record = record
+            return {
+                "bucket": "audit-bucket",
+                "object": "omnivex/audit-roots/tenant-alpha/root.json",
+                "generation": "123",
+                "uri": "gs://audit-bucket/omnivex/audit-roots/tenant-alpha/root.json",
+                "anchored_at": "2026-12-06T12:00:00+00:00",
+            }
+
+    fake_anchor = FakeAnchor()
+    monkeypatch.setattr(
+        "omnivex.api.GCSMerkleAnchor.from_env",
+        staticmethod(lambda: fake_anchor),
+    )
+    try:
+        assert client.post("/v1/portfolios", json={"name": "Anchor test"}).status_code == 201
+        response = client.post("/v1/audit/merkle/anchor")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["externally_anchored"] is True
+        assert body["anchor"]["generation"] == "123"
+        assert fake_anchor.record["root"] == body["root"]
+        actions = [event["action"] for event in client.get("/v1/audit").json()]
+        assert "audit.merkle.anchored" in actions
+    finally:
+        clear_overrides()
+
+
+def test_regular_member_cannot_anchor_merkle_root(monkeypatch):
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        response = client.post("/v1/audit/merkle/anchor")
+        assert response.status_code == 403
+    finally:
+        clear_overrides()
