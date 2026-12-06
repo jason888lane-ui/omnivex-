@@ -1,5 +1,11 @@
 """Strategy proposal layer. Agents propose allocations; they never execute orders."""
+from dataclasses import dataclass
+from statistics import mean
+from typing import Mapping, Sequence
+
+from .analytics import analyze_portfolio
 from .models import Allocation
+from .optimizer import optimize_mean_variance, optimization_result_dict
 
 
 def aggressive_allocation() -> Allocation:
@@ -20,14 +26,6 @@ def passive_allocation() -> Allocation:
         cash_weight=0.10,
         rationale="Diversified long-horizon research profile; not a return guarantee.",
     )
-
-
-from dataclasses import dataclass
-from statistics import mean
-from typing import Mapping, Sequence
-
-from .analytics import analyze_portfolio
-from .optimizer import optimize_mean_variance, optimization_result_dict
 
 
 @dataclass(frozen=True)
@@ -131,3 +129,4 @@ def build_historical_recommendation(
         "execution": "disabled",
         "research_only": True,
     }
+
