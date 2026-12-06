@@ -14,6 +14,8 @@ substitutions:
   _OIDC_JWKS_URI: ""
   _CORS_ORIGINS: ""
   _GCS_BUCKET: ""
+  _ALPACA_KEY_SECRET_NAME: ""
+  _ALPACA_SECRET_SECRET_NAME: ""
 
 steps:
   - id: build-api-image
@@ -69,6 +71,11 @@ steps:
         if [[ -z "${_OIDC_AUDIENCE}" ]]; then echo "Set _OIDC_AUDIENCE"; exit 1; fi
         if [[ -z "${_OIDC_JWKS_URI}" ]]; then echo "Set _OIDC_JWKS_URI"; exit 1; fi
         IMAGE="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/omnivex-api:$BUILD_ID"
+        SECRETS="OMNIVEX_DATABASE_URL=${_RUNTIME_DB_SECRET_NAME}:latest"
+        if [[ -n "${_ALPACA_KEY_SECRET_NAME}" || -n "${_ALPACA_SECRET_SECRET_NAME}" ]]; then
+          if [[ -z "${_ALPACA_KEY_SECRET_NAME}" || -z "${_ALPACA_SECRET_SECRET_NAME}" ]]; then echo "Set both Alpaca secret names"; exit 1; fi
+          SECRETS="$SECRETS,ALPACA_API_KEY=${_ALPACA_KEY_SECRET_NAME}:latest,ALPACA_API_SECRET=${_ALPACA_SECRET_SECRET_NAME}:latest"
+        fi
         gcloud run deploy "${_SERVICE}" \
           --image "$$IMAGE" \
           --region "${_REGION}" \
