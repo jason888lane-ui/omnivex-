@@ -96,9 +96,10 @@ recording manual long-only positions, viewing valuations from stored raw daily p
 fixed-allocation backtesting, risk evaluation, market-data validation/ingestion, and
 the optional Alpaca market-data synchronization endpoint. All of these are research
 or data operations; broker order execution remains disabled. Tenant audit history also
-exposes bounded SHA-256 Merkle roots and inclusion proofs. These roots are not externally
-anchored, so they prove inclusion relative to the returned snapshot but do not by
-themselves prevent a privileged database operator from rewriting the entire ledger.
+exposes bounded SHA-256 Merkle roots and inclusion proofs. Roots can optionally be anchored by tenant owners/admins to a dedicated Google Cloud
+Storage bucket using create-only object writes. Bucket retention/versioning and IAM
+must be configured separately; privileged cloud administrators remain in the trust
+boundary.
 
 ## Local setup
 

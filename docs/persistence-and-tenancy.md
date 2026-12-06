@@ -1,20 +1,20 @@
 # Persistence and Tenant Isolation
 
 ## Delivered foundation
-- SQLAlchemy 2.x models for tenants, memberships, portfolios, portfolio snapshots, audit events, and market-data bars.
+- SQLAlchemy 2.x models for tenants, memberships, portfolios, positions, portfolio snapshots, audit events, and market-data bars.
 - Composite tenant/portfolio foreign key on snapshots prevents a snapshot from referencing a portfolio under a different tenant.
 - Every private FastAPI route verifies an active database membership after JWT signature/issuer/audience verification. Repository operations repeat the membership check before tenant-scoped reads and writes.
-- Portfolio creation and market-data ingestion write tenant-scoped audit events in the same transaction as their data changes.
+- Portfolio creation, position updates, market-data ingestion, and snapshot capture write tenant-scoped audit events in the same transaction as their data changes. Recommendation generation also records its SENTINEL result.
 - Market-data observations carry source ID/version, symbol, interval, currency, adjustment basis, exchange observation time, OHLCV, and ingestion time.
 - Portfolio positions store long-only quantities, positive average cost, and a currency matching the portfolio base currency. Cash balances are recorded at portfolio creation.
 - Agent recommendation requests record a portfolio snapshot and high-water mark, evaluate concentration/cash/drawdown/turnover through SENTINEL, and append the risk result to the audit trail. Snapshots are sampled on recommendation requests, not continuously.
-- `GET /v1/audit/merkle` returns a SHA-256 root for the latest bounded audit snapshot; `GET /v1/audit/{event_id}/proof` returns a tenant-scoped inclusion proof. The root covers the latest requested number of events (maximum 500) and is not externally anchored.
+- `GET /v1/audit/merkle` returns a SHA-256 root for the latest bounded audit snapshot; `GET /v1/audit/{event_id}/proof` returns a tenant-scoped inclusion proof. The root covers the latest requested number of events (maximum 500). Tenant owners/admins can optionally anchor it to Google Cloud Storage with the create-only adapter described below.
 - Portfolio valuation uses the latest stored raw daily bar only. Missing raw prices remain unpriced; stale data is explicitly flagged. No FX conversion is performed.
 - Agent recommendations use aligned split-and-dividend-adjusted daily histories from a single consistent source, with at least 252 observations.
 - Duplicate source observations are rejected by a database unique constraint. No market-data update or delete API is exposed.
-- SQLite tests exercise tenant separation, membership revocation, market-data ingestion, duplicate rejection, and retrieval.
+- SQLite tests exercise tenant separation, membership revocation, position tracking, portfolio valuation, market-data ingestion, recommendation generation, audit proofs, and duplicate rejection.
 - PostgreSQL RLS policy baseline is in `migrations/postgresql_rls.sql`.
-- PostgreSQL market-data table migration is `migrations/0002_market_data_bars.sql`.
+- PostgreSQL schema migrations are `migrations/0001_initial_schema.sql`, `migrations/0002_market_data_bars.sql`, and `migrations/0003_portfolio_positions.sql`.
 
 ## Database configuration
 
@@ -99,3 +99,25 @@ using a non-owner application role, operational secret management, backup/restor
 tests, and an independent security review.
 
 Portfolio positions are manually entered and are not synced from a broker. Valuation uses only raw daily prices in the portfolio's base currency; FX conversion, corporate-action reconciliation, and broker reconciliation are not implemented. Market-data ingestion accepts caller-supplied observations or the optional Alpaca adapter; source licensing and feed monitoring remain operator responsibilities.
+
+
+## External Merkle anchoring
+
+Install the optional adapter with `pip install -e ".[gcs]"` and set
+`OMNIVEX_GCS_AUDIT_BUCKET`. The Cloud Run service identity must have
+`roles/storage.objectCreator` on the dedicated bucket. The application writes
+a unique object using the GCS `if_generation_match=0` precondition and returns
+the object generation as the external anchor reference.
+
+Only tenant owners and admins can call
+`POST /v1/audit/merkle/anchor`. The route anchors the latest bounded audit
+snapshot (maximum 500 events) and then records an `audit.merkle.anchored`
+event. That new event is not part of the root just written; it will be included
+in a subsequent anchor.
+
+For stronger retention guarantees, configure bucket versioning, a retention
+policy, and (where operationally appropriate) a locked retention policy before
+production. Use a dedicated bucket and service identity. The application does
+not create or lock buckets, grant IAM roles, or configure retention. GCS object
+generation and a create-only precondition prevent ordinary overwrite, but
+privileged bucket administrators remain part of the trust boundary.

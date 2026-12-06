@@ -778,3 +778,26 @@ def record_portfolio_snapshot(
         "peak_value": float(peak_value),
         "net_asset_value": float(net_asset_value),
     }
+
+
+def record_merkle_anchor_event(
+    session: Session,
+    *,
+    tenant_id: str,
+    subject: str,
+    root: str,
+    anchor: dict,
+) -> str:
+    """Audit an external root anchor after the anchored snapshot is written."""
+    require_active_membership(session, tenant_id, subject)
+    event = AuditEvent(
+        tenant_id=tenant_id,
+        actor_subject=subject,
+        action="audit.merkle.anchored",
+        resource_type="audit_merkle_root",
+        resource_id=root,
+        details=anchor,
+    )
+    session.add(event)
+    session.commit()
+    return event.id
