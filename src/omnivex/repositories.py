@@ -1,21 +1,32 @@
 """Tenant-scoped persistence operations.
 
 Every customer-data operation requires a tenant ID and verifies active membership.
-No repository function accepts tenant scope from an untrusted request body.
+The tenant ID must come from a cryptographically verified identity token, never a
+request body. PostgreSQL RLS is scoped before membership lookup.
 """
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from .db_models import AuditEvent, Membership, Portfolio, Tenant
+from .db_models import AuditEvent, Membership, Portfolio, Tenant, new_id
 
 
 class AuthorizationError(PermissionError):
     """The subject is not an active member of the requested tenant."""
 
 
+def set_tenant_context(session: Session, tenant_id: str) -> None:
+    """Set transaction-local PostgreSQL RLS scope from verified JWT tenant context."""
+    if session.get_bind().dialect.name == "postgresql":
+        session.execute(
+            text("SELECT set_config('omnivex.tenant_id', :tenant_id, true)"),
+            {"tenant_id": tenant_id},
+        )
+
+
 def require_active_membership(session: Session, tenant_id: str, subject: str) -> Membership:
+    set_tenant_context(session, tenant_id)
     membership = session.scalar(
         select(Membership).where(
             Membership.tenant_id == tenant_id,
@@ -31,12 +42,15 @@ def require_active_membership(session: Session, tenant_id: str, subject: str) ->
 def bootstrap_tenant(
     session: Session, *, name: str, owner_subject: str
 ) -> Tenant:
-    """Trusted operator-only bootstrap. Never expose this as public self-service."""
-    tenant = Tenant(name=name)
+    """Trusted provisioning operation; never expose as public self-service."""
+    tenant_id = new_id()
+    set_tenant_context(session, tenant_id)
+    tenant = Tenant(id=tenant_id, name=name)
     session.add(tenant)
     session.flush()
     session.add(Membership(tenant_id=tenant.id, subject=owner_subject, role="owner", active=True))
     session.commit()
+    set_tenant_context(session, tenant_id)
     session.refresh(tenant)
     return tenant
 
@@ -62,6 +76,7 @@ def create_portfolio(
         details={"name": portfolio.name, "base_currency": currency},
     ))
     session.commit()
+    set_tenant_context(session, tenant_id)
     session.refresh(portfolio)
     return portfolio
 
