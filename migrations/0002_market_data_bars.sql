@@ -33,3 +33,15 @@ DROP POLICY IF EXISTS tenant_isolation_market_data_bars ON market_data_bars;
 CREATE POLICY tenant_isolation_market_data_bars ON market_data_bars
     USING (tenant_id = current_setting('omnivex.tenant_id', true))
     WITH CHECK (tenant_id = current_setting('omnivex.tenant_id', true));
+
+CREATE OR REPLACE FUNCTION omnivex_reject_market_data_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'market_data_bars are immutable';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS omnivex_market_data_no_update ON market_data_bars;
+CREATE TRIGGER omnivex_market_data_no_update
+BEFORE UPDATE OR DELETE ON market_data_bars
+FOR EACH ROW EXECUTE FUNCTION omnivex_reject_market_data_mutation();
