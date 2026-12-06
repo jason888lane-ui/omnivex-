@@ -99,3 +99,25 @@ using a non-owner application role, operational secret management, backup/restor
 tests, and an independent security review.
 
 Portfolio positions are manually entered and are not synced from a broker. Valuation uses only raw daily prices in the portfolio's base currency; FX conversion, corporate-action reconciliation, and broker reconciliation are not implemented. Market-data ingestion accepts caller-supplied observations or the optional Alpaca adapter; source licensing and feed monitoring remain operator responsibilities.
+
+
+## External Merkle anchoring
+
+Install the optional adapter with `pip install -e ".[gcs]"` and set
+`OMNIVEX_GCS_AUDIT_BUCKET`. The Cloud Run service identity must have
+`roles/storage.objectCreator` on the dedicated bucket. The application writes
+a unique object using the GCS `if_generation_match=0` precondition and returns
+the object generation as the external anchor reference.
+
+Only tenant owners and admins can call
+`POST /v1/audit/merkle/anchor`. The route anchors the latest bounded audit
+snapshot (maximum 500 events) and then records an `audit.merkle.anchored`
+event. That new event is not part of the root just written; it will be included
+in a subsequent anchor.
+
+For stronger retention guarantees, configure bucket versioning, a retention
+policy, and (where operationally appropriate) a locked retention policy before
+production. Use a dedicated bucket and service identity. The application does
+not create or lock buckets, grant IAM roles, or configure retention. GCS object
+generation and a create-only precondition prevent ordinary overwrite, but
+privileged bucket administrators remain part of the trust boundary.
