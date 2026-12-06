@@ -90,11 +90,12 @@ only then deploys the API. The migration runner records applied SQL files in
 3. `0003_portfolio_positions.sql`
 4. `postgresql_rls.sql`
 
-The migration job must use a database owner/migration role capable of applying
-schema and RLS changes. The runtime API role must be a separate, restricted
-role. Do not run the API as the table owner or a role with
-`BYPASSRLS`. Configure the runtime role's table privileges explicitly after
-migrations.
+The migration job uses the migration database URL and a role capable of applying
+schema and RLS changes. The migration runner then grants the configured runtime
+role only the required SELECT/INSERT/UPDATE privileges. It verifies that the
+runtime role exists and is neither SUPERUSER nor BYPASSRLS. The runtime role
+must be a separate LOGIN role, must not own tenant tables, and must not inherit
+owner or BYPASSRLS privileges.
 
 ## Build and deploy the API
 
@@ -103,7 +104,7 @@ Then submit a build from the repository root. Replace the example values:
 
 ```bash
 gcloud builds submit --config cloudbuild.yaml \
-  --substitutions=_REGION=us-central1,_AR_REPO=omnivex,_SERVICE=omnivex-api,_MIGRATION_JOB=omnivex-migrate,_RUNTIME_SERVICE_ACCOUNT=omnivex-runtime@PROJECT_ID.iam.gserviceaccount.com,_MIGRATION_SERVICE_ACCOUNT=omnivex-migrator@PROJECT_ID.iam.gserviceaccount.com,_INSTANCE_CONNECTION_NAME=PROJECT_ID:us-central1:omnivex-db,_MIGRATION_DB_SECRET_NAME=omnivex-migration-database-url,_RUNTIME_DB_SECRET_NAME=omnivex-runtime-database-url,_OIDC_ISSUER=https://securetoken.google.com/FIREBASE_PROJECT_ID,_OIDC_AUDIENCE=FIREBASE_PROJECT_ID,_OIDC_JWKS_URI=https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com
+  --substitutions=_REGION=us-central1,_AR_REPO=omnivex,_SERVICE=omnivex-api,_MIGRATION_JOB=omnivex-migrate,_RUNTIME_SERVICE_ACCOUNT=omnivex-runtime@PROJECT_ID.iam.gserviceaccount.com,_MIGRATION_SERVICE_ACCOUNT=omnivex-migrator@PROJECT_ID.iam.gserviceaccount.com,_INSTANCE_CONNECTION_NAME=PROJECT_ID:us-central1:omnivex-db,_MIGRATION_DB_SECRET_NAME=omnivex-migration-database-url,_RUNTIME_DB_SECRET_NAME=omnivex-runtime-database-url,_RUNTIME_DB_ROLE=omnivex_app,_OIDC_ISSUER=https://securetoken.google.com/FIREBASE_PROJECT_ID,_OIDC_AUDIENCE=FIREBASE_PROJECT_ID,_OIDC_JWKS_URI=https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com
 ```
 
 The Cloud Build pipeline deploys the API with unauthenticated Cloud Run
