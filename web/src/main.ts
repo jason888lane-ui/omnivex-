@@ -395,7 +395,7 @@ async function loadPrivatePortfolios(): Promise<void> {
         if (positions.length === 0) throw new Error("Add a position before syncing market prices.");
 
         const now = new Date();
-        const start = new Date(now.getTime() - 45 * 24 * 60 * 60 * 1000);
+        const start = new Date(now.getTime() - 400 * 24 * 60 * 60 * 1000);
         for (const position of positions) {
           for (const adjustment of ["raw", "all"]) {
             const params = new URLSearchParams({
