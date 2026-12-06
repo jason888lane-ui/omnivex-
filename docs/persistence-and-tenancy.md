@@ -28,7 +28,7 @@ pytest
 
 ## PostgreSQL migration order
 
-1. Create the tenant, membership, portfolio, snapshot, and audit tables from the SQLAlchemy schema.
+1. Apply `migrations/0001_initial_schema.sql` to create tenants, memberships, portfolios, snapshots, and audit events.
 2. Apply `migrations/0002_market_data_bars.sql` to create market-data storage, its unique constraint, tenant policy, and immutable-row trigger.
 3. Apply `migrations/0003_portfolio_positions.sql` to add portfolio cash balances and positions.
 4. Apply `migrations/postgresql_rls.sql` to enable and force RLS across all tenant-owned tables.
