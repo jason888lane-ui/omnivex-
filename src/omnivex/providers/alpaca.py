@@ -122,8 +122,12 @@ class AlpacaMarketDataClient:
         result: list[dict[str, Any]] = []
         page_token: str | None = None
         seen_tokens: set[str] = set()
+        page_count = 0
 
         while len(result) < limit:
+            page_count += 1
+            if page_count > 100:
+                raise MarketDataProviderError("Alpaca pagination exceeded the safety limit")
             params: dict[str, Any] = {
                 "timeframe": timeframe,
                 "start": start.isoformat(),
@@ -195,6 +199,8 @@ class AlpacaMarketDataClient:
             next_token = payload.get("next_page_token")
             if not next_token or len(result) >= limit:
                 break
+            if not isinstance(next_token, str):
+                raise MarketDataProviderError("Alpaca returned an invalid pagination token")
             if next_token in seen_tokens:
                 raise MarketDataProviderError("Alpaca pagination token repeated")
             seen_tokens.add(next_token)
