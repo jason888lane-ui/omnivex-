@@ -65,7 +65,9 @@ adjustment basis, source identifiers, duplicate bars, intervals, and data age.
 
 The Alpaca adapter uses the v2 single-symbol historical bars endpoint, API key headers,
 pagination tokens, timeframe, date range, adjustment basis, and selected feed. It defaults
-to IEX and supports the documented raw, split, dividend, and all adjustment options.
+to IEX and raw prices, and supports raw, split, dividend, and all adjustment options.
+Portfolio valuation deliberately reads raw daily bars only; adjusted historical prices
+are not treated as current tradable marks.
 Configure `ALPACA_DATA_API_KEY`, `ALPACA_DATA_API_SECRET`, `ALPACA_DATA_FEED`, and
 `ALPACA_DATA_ADJUSTMENT` in the server environment. The example defaults to IEX.
 SIP and other feeds may require additional provider entitlements. Do not put keys in
@@ -126,5 +128,6 @@ a particular investor.
 3. Add independent model validation, walk-forward evaluation, and out-of-sample reports.
 4. Benchmark the optimizer and backtester against trusted independent reference implementations.
 5. Add operational monitoring, key rotation, rate limits, backups, and incident runbooks.
-6. Keep broker execution disabled until explicit authorization, order idempotency,
+6. Add corporate-action and FX handling before supporting multi-currency or adjusted-price valuation.
+7. Keep broker execution disabled until explicit authorization, order idempotency,
    reconciliation, kill switches, and independent security review are complete.
