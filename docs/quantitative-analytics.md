@@ -51,21 +51,28 @@ production-grade solver or walk-forward test set.
 
 Authenticated API route: `POST /v1/optimization/mean-variance`.
 
-## Market-data validation ingress
+## Market-data validation and persistence
 
 `omnivex.market_data.validate_market_batch` validates externally supplied OHLCV
 bars. It checks symbol and currency formats, timezone-aware timestamps, OHLC ranges,
 finite positive prices, non-negative volume, duplicate bars, consistent intervals,
-source identifiers, and data age. It reports the declared adjustment basis and
-whether the latest observation is stale.
+source identifiers, and data age.
 
-Authenticated API route: `POST /v1/market-data/validate`.
+- `POST /v1/market-data/validate` validates a batch without storing it.
+- `POST /v1/market-data/ingest` validates and persists the batch under the verified
+  tenant, and appends an audit event in the same transaction.
+- `GET /v1/market-data/{symbol}` retrieves stored observations for the verified tenant.
 
-This endpoint is a validation boundary only. It does not fetch data, verify provider
-credentials or licensing, establish the truth of a source's claims, or persist prices.
-A production adapter must authenticate with a licensed provider, record provider
-request IDs and exchange timestamps, apply corporate-action policy, persist raw and
-normalized observations, and monitor feed health.
+The database rejects duplicate source observations rather than overwriting historical
+bars. The PostgreSQL migration is `migrations/0002_market_data_bars.sql`; apply it
+after the tenant schema exists, then apply the row-level security baseline in
+`migrations/postgresql_rls.sql`. Use a dedicated non-owner application role without
+BYPASSRLS and verify policies in PostgreSQL integration tests.
+
+This subsystem still does not fetch data, verify provider credentials or licensing,
+or establish the truth of a source's claims. A production adapter must authenticate
+with a licensed provider, record provider request IDs and exchange timestamps, apply
+corporate-action policy, and monitor feed health.
 
 ## Historical backtesting
 
@@ -108,10 +115,9 @@ a particular investor.
 ## Next production gates
 
 1. Add licensed, timestamped market-data provider adapters and provider authentication.
-2. Persist immutable raw and normalized market observations with source metadata.
-3. Add PostgreSQL integration tests with RLS enabled and a non-owner application role.
-4. Add independent model validation, walk-forward evaluation, and out-of-sample reports.
-5. Benchmark the optimizer and backtester against trusted independent reference implementations.
-6. Add operational monitoring, key rotation, rate limits, backups, and incident runbooks.
-7. Keep broker execution disabled until explicit authorization, order idempotency,
+2. Verify PostgreSQL migrations and RLS with a non-owner application role.
+3. Add independent model validation, walk-forward evaluation, and out-of-sample reports.
+4. Benchmark the optimizer and backtester against trusted independent reference implementations.
+5. Add operational monitoring, key rotation, rate limits, backups, and incident runbooks.
+6. Keep broker execution disabled until explicit authorization, order idempotency,
    reconciliation, kill switches, and independent security review are complete.
