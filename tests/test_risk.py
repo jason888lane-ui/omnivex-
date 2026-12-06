@@ -67,3 +67,14 @@ def test_invalid_portfolio_values_rejected():
             peak_value=100,
             cash_value=0,
         )
+
+
+def test_optimizer_nonconvergence_blocks_sentinel_proposal():
+    result = evaluate_allocation(
+        passive_allocation(),
+        snapshot(),
+        DEFAULT_LIMITS,
+        optimizer_converged=False,
+    )
+    assert not result.approved
+    assert "optimizer_not_converged" in result.violations
