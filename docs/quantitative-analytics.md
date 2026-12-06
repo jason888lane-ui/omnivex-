@@ -60,7 +60,7 @@ adjustment basis, source identifiers, duplicate bars, intervals, and data age.
 - `POST /v1/market-data/ingest` validates and persists a supplied batch under the
   verified tenant, and appends an audit event in the same transaction.
 - `GET /v1/market-data/{symbol}` retrieves stored observations for the verified tenant.
-- `GET /v1/market-data/providers/alpaca/{symbol}` fetches historical US-equity bars
+- `POST /v1/market-data/providers/alpaca/{symbol}/sync` fetches historical US-equity bars
   from Alpaca, validates them, and persists them under the authenticated tenant.
 
 The Alpaca adapter uses the v2 single-symbol historical bars endpoint, API key headers,
