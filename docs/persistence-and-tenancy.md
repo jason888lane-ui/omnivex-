@@ -1,0 +1,34 @@
+# Portfolio Persistence and Tenant Isolation
+
+## Delivered foundation
+- SQLAlchemy 2.x models for tenants, memberships, portfolios, portfolio snapshots, and audit events.
+- Composite tenant/portfolio foreign key on snapshots prevents a snapshot from referencing a portfolio under a different tenant.
+- Repository operations require both `tenant_id` and authenticated `subject`, then verify active membership before reading or writing.
+- Portfolio creation writes a tenant-scoped audit event in the same transaction.
+- SQLite tests exercise tenant separation and membership revocation behavior.
+- PostgreSQL RLS policy baseline is in `migrations/postgresql_rls.sql`.
+
+## Database configuration
+Set `OMNIVEX_DATABASE_URL` to a PostgreSQL connection string in deployed environments. Local development defaults to `sqlite:///./omnivex.db`. SQLite is for development and tests only; it does not enforce PostgreSQL RLS.
+
+Install the package and development dependencies:
+
+```bash
+python -m pip install -e ".[dev]"
+pytest
+```
+
+## PostgreSQL row-level security
+Apply `migrations/postgresql_rls.sql` after the schema exists. At the start of every database transaction, the application must set the tenant context from a verified active membership using a transaction-local setting:
+
+```sql
+SELECT set_config('omnivex.tenant_id', :verified_tenant_id, true);
+```
+
+Use a dedicated non-owner application role without `BYPASSRLS`; table owners and superusers can otherwise bypass row security unless correctly constrained. The tenant context must be set again for every transaction because it is transaction-local.
+
+## Bootstrap and authorization
+`bootstrap_tenant` is an operator-only function for provisioning a tenant and its initial owner. It must not be exposed as a public self-service endpoint. Memberships are unique per tenant and subject; inactive memberships are rejected by repository operations.
+
+## Explicit limitations
+This commit establishes persistence models and tenant-aware repository functions. It does **not** yet wire the repositories into FastAPI request handling, create or run a PostgreSQL database, apply RLS in a live database, or provide an Alembic migration runner. The existing authenticated API still uses verified token context but does not yet consult persisted membership. Those steps are required before storing customer data or claiming production-grade tenant isolation.
