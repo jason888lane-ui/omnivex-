@@ -26,9 +26,16 @@ def evaluate_allocation(
     if allocation.cash_weight < limits.min_cash_weight:
         violations.append("minimum_cash_reserve")
 
-    previous = current_weights or {}
-    symbols = set(previous) | set(weights)
-    turnover = 0.5 * sum(abs(weights.get(s, 0.0) - previous.get(s, 0.0)) for s in symbols)
+    if current_weights is None:
+        previous = {symbol: value / snapshot.net_asset_value for symbol, value in snapshot.holdings.items()}
+        previous["__cash__"] = snapshot.cash_value / snapshot.net_asset_value
+    else:
+        previous = dict(current_weights)
+
+    proposed = dict(weights)
+    proposed["__cash__"] = allocation.cash_weight
+    symbols = set(previous) | set(proposed)
+    turnover = 0.5 * sum(abs(proposed.get(s, 0.0) - previous.get(s, 0.0)) for s in symbols)
     if turnover > limits.max_portfolio_turnover:
         violations.append("turnover_limit")
 
