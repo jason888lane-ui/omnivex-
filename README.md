@@ -86,3 +86,30 @@ investment service. No customer funds are held, no orders are routed, and no ret
 target is promised. Do not enable live trading until market-data provenance, broker
 authorization, regulatory obligations, operational controls, independent security
 review, and production reconciliation are complete.
+
+
+## Interactive web console
+
+A Vite + TypeScript + Three.js console lives in `web/`. It renders the API's actual
+aggressive and passive strategy weights as an interactive 3D allocation map. It does
+not display fabricated quotes, simulated account balances, or execute orders.
+
+Start the API in one terminal:
+
+```bash
+python -m pip install -e ".[dev]"
+uvicorn omnivex.api:app --reload --port 8000
+```
+
+Start the console in another terminal:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Open the Vite URL printed in the terminal. The development server proxies
+`/strategies` to `http://127.0.0.1:8000`. Set `OMNIVEX_API_PROXY` to change that
+backend target. Production hosting should serve the web build and API behind a
+same-origin reverse proxy or configure a trusted API origin and CORS policy.
