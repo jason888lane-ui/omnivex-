@@ -596,7 +596,7 @@ def get_portfolio_price_history(
                 MarketDataBar.symbol == position.symbol,
                 MarketDataBar.interval == "1d",
                 MarketDataBar.currency == position.currency,
-                MarketDataBar.adjustment_basis == "raw",
+                MarketDataBar.adjustment_basis == "split_and_dividend_adjusted",
             )
             .order_by(MarketDataBar.observed_at.desc(), MarketDataBar.ingested_at.desc())
             .limit(1)
@@ -613,7 +613,7 @@ def get_portfolio_price_history(
                 MarketDataBar.symbol == position.symbol,
                 MarketDataBar.interval == "1d",
                 MarketDataBar.currency == position.currency,
-                MarketDataBar.adjustment_basis == "raw",
+                MarketDataBar.adjustment_basis == "split_and_dividend_adjusted",
             )
             .order_by(MarketDataBar.observed_at.desc(), MarketDataBar.ingested_at.desc())
             .limit(limit)
