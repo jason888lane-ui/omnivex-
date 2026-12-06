@@ -7,12 +7,13 @@ from omnivex.risk import DEFAULT_LIMITS, evaluate_allocation
 
 
 def snapshot(nav=100_000.0, peak=100_000.0):
+    cash = min(10_000.0, nav)
     return PortfolioSnapshot(
         portfolio_id="test-portfolio",
         net_asset_value=nav,
         peak_value=peak,
-        cash_value=10_000.0,
-        holdings={"broad_equity": 90_000.0},
+        cash_value=cash,
+        holdings={"broad_equity": nav - cash},
     )
 
 
