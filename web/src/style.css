@@ -87,3 +87,16 @@ footer{display:flex;justify-content:space-between;gap:20px;padding:28px 2px 0;co
 .portfolio-list strong{font-size:12px;font-weight:600;color:#dce6f1}
 .portfolio-list span{font:9px "DM Mono",monospace;color:#8294aa}
 @media(max-width:700px){.account-strip{align-items:flex-start;flex-direction:column;padding:18px}.account-actions{width:100%}.account-button{flex:1}.workspace-heading{align-items:flex-start;flex-direction:column}.portfolio-form{align-items:stretch;flex-direction:column}.portfolio-form input{min-width:0;width:100%}}
+
+
+.portfolio-list li.portfolio-card{display:block;padding:15px}
+.portfolio-card-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:13px}
+.portfolio-card-heading span{font:9px "DM Mono",monospace;color:#91a4ba}
+.position-entry-form{display:grid;grid-template-columns:1.1fr 1fr 1fr auto;gap:7px;margin:0 0 12px}
+.position-entry-form input{min-width:0;width:100%;border:1px solid #35465c;border-radius:6px;background:#0b1320;color:#e8edf5;padding:9px 10px;font:11px Manrope,system-ui,sans-serif}
+.position-entry-form input:focus{outline:1px solid #68d5c1;border-color:#68d5c1}
+.positions-heading{display:block;color:#83d7c7;font:9px "DM Mono",monospace;letter-spacing:.12em;margin:9px 0 6px}
+.position-list{list-style:none;padding:0;margin:0;display:grid;gap:5px}
+.position-list li{display:block;border:0;border-radius:5px;background:#111d2a;padding:8px 10px;color:#c3d1df;font:10px "DM Mono",monospace}
+.portfolio-valuation{margin:10px 0 0;color:#a9d8cd;font:10px "DM Mono",monospace;line-height:1.6}
+@media(max-width:760px){.position-entry-form{grid-template-columns:1fr 1fr}.position-entry-form button{grid-column:1/-1}}
