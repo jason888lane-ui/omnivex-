@@ -19,7 +19,9 @@ add the deployed console domain to Firebase authorized domains.
 The frontend obtains a Firebase ID token from the signed-in user and sends it as an
 HTTP Bearer token. It never receives or stores the Firebase Admin service-account
 credential. The Vite development server proxies `/strategies` and `/v1` to the
-local API at port 8000.
+local API at port 8000. For a separate production frontend origin, configure
+`OMNIVEX_CORS_ORIGINS` as a comma-separated allowlist of exact HTTPS origins.
+Wildcard origins are rejected and credentials are not enabled.
 
 ## Backend token verification
 
