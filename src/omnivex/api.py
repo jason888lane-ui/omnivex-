@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from . import __version__
+from .analytics import analyze_portfolio
 from .agents import aggressive_allocation, passive_allocation
 from .auth import Principal, get_current_principal
 from .database import get_session
@@ -24,6 +25,14 @@ app = FastAPI(
     version=__version__,
     description="Authenticated quantitative research API. Live trading is disabled.",
 )
+
+
+class AnalyticsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prices: dict[str, list[float]] = Field(min_length=1, max_length=30)
+    weights: dict[str, float] = Field(min_length=1, max_length=30)
+    cash_weight: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
+    annual_risk_free_rate: float = Field(default=0.0, ge=-0.99, le=1.0, allow_inf_nan=False)
 
 
 class PortfolioCreate(BaseModel):
@@ -134,6 +143,24 @@ def audit_events(
         }
         for row in rows
     ]
+
+
+@app.post("/v1/analytics/historical")
+def historical_analytics(
+    request: AnalyticsRequest,
+    principal: Principal = Depends(get_authorized_principal),
+) -> dict:
+    """Analyze explicitly supplied historical prices for an authenticated tenant."""
+    try:
+        result = analyze_portfolio(
+            request.prices,
+            request.weights,
+            cash_weight=request.cash_weight,
+            annual_risk_free_rate=request.annual_risk_free_rate,
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"tenant_id": principal.tenant_id, **result, "execution": "disabled"}
 
 
 @app.post("/v1/risk/evaluate")
