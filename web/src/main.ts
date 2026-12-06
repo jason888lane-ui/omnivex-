@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { firebaseConfigured, getCurrentIdToken, observeAuth, signInWithGoogle, signOutCurrentUser } from "./auth";
 import "./style.css";
 
 type Allocation = {
@@ -275,3 +276,184 @@ passiveButton.addEventListener("click", () => { if (profiles) { activeStrategy =
 aggressiveButton.addEventListener("click", () => { if (profiles) { activeStrategy = "aggressive"; renderProfile(); } });
 initScene();
 void loadStrategies();
+
+
+type PortfolioRecord = {
+  id: string;
+  name: string;
+  base_currency: string;
+  created_at: string;
+};
+
+const authStatus = $("auth-status");
+const authEmail = $("auth-email");
+const tenantStatus = $("tenant-status");
+const signInButton = $("sign-in") as HTMLButtonElement;
+const signOutButton = $("sign-out") as HTMLButtonElement;
+const portfolioWorkspace = $("portfolio-workspace");
+const portfolioForm = $("portfolio-form") as HTMLFormElement;
+const portfolioNameInput = $("portfolio-name") as HTMLInputElement;
+const portfolioList = $("portfolio-list");
+const portfolioMessage = $("portfolio-message");
+const apiBase = (import.meta.env.VITE_OMNIVEX_API_BASE_URL ?? "").replace(/\/$/, "");
+const apiUrl = (path: string) => `${apiBase}${path}`;
+
+async function loadPrivatePortfolios(): Promise<void> {
+  const token = await getCurrentIdToken();
+  if (!token) throw new Error("Sign in to load portfolios.");
+  const response = await fetch(apiUrl("/v1/portfolios"), {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+  });
+  if (!response.ok) throw new Error(`Portfolio request failed (${response.status}).`);
+  const portfolios = await response.json() as PortfolioRecord[];
+  portfolioList.replaceChildren();
+
+  if (portfolios.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "muted";
+    empty.textContent = "No portfolios yet. Create the first one above.";
+    portfolioList.append(empty);
+    return;
+  }
+
+  for (const portfolio of portfolios) {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    const currency = document.createElement("span");
+    name.textContent = portfolio.name;
+    currency.textContent = portfolio.base_currency;
+    item.append(name, currency);
+    portfolioList.append(item);
+  }
+}
+
+async function verifyTenantAccess(user: import("firebase/auth").User): Promise<void> {
+  authStatus.textContent = "VERIFYING TENANT ACCESS";
+  authEmail.textContent = user.email ?? user.uid;
+  tenantStatus.textContent = "Checking the signed identity token and active tenant membership.";
+  signOutButton.hidden = false;
+
+  const token = await user.getIdToken();
+  const response = await fetch(apiUrl("/v1/me"), {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" }
+  });
+
+  if (response.status === 403) {
+    const body = await response.json().catch(() => ({})) as { detail?: string };
+    authStatus.textContent = "TENANT ACCESS NOT READY";
+    tenantStatus.textContent = body.detail?.includes("identity claims")
+      ? "Your identity is signed in, but an operator must provision the OMNIVEX tenant claim."
+      : "Your identity is signed in, but no active OMNIVEX tenant membership was found.";
+    portfolioWorkspace.hidden = true;
+    return;
+  }
+
+  if (response.status === 503) {
+    authStatus.textContent = "API IDENTITY CONFIGURATION REQUIRED";
+    tenantStatus.textContent = "The backend identity issuer, audience, or signing-key configuration is missing.";
+    portfolioWorkspace.hidden = true;
+    return;
+  }
+
+  if (!response.ok) {
+    authStatus.textContent = "TENANT VERIFICATION FAILED";
+    tenantStatus.textContent = `The API rejected tenant verification (${response.status}).`;
+    portfolioWorkspace.hidden = true;
+    return;
+  }
+
+  const principal = await response.json() as { tenant_id: string };
+  authStatus.textContent = "TENANT ACCESS VERIFIED";
+  tenantStatus.textContent = `Authorized tenant: ${principal.tenant_id}`;
+  portfolioWorkspace.hidden = false;
+  await loadPrivatePortfolios();
+}
+
+if (!firebaseConfigured) {
+  authStatus.textContent = "AUTHENTICATION NOT CONFIGURED";
+  tenantStatus.textContent = "Copy web/.env.example to web/.env.local, add the Firebase web app settings, and restart the frontend.";
+  signInButton.disabled = true;
+  signInButton.title = "Firebase web configuration is required";
+  portfolioWorkspace.hidden = true;
+} else {
+  signInButton.addEventListener("click", async () => {
+    signInButton.disabled = true;
+    authStatus.textContent = "OPENING GOOGLE SIGN-IN";
+    try {
+      await signInWithGoogle();
+    } catch (error) {
+      authStatus.textContent = "SIGN-IN FAILED";
+      tenantStatus.textContent = error instanceof Error ? error.message : "Google sign-in could not be completed.";
+    } finally {
+      signInButton.disabled = false;
+    }
+  });
+
+  signOutButton.addEventListener("click", async () => {
+    try {
+      await signOutCurrentUser();
+    } catch (error) {
+      tenantStatus.textContent = error instanceof Error ? error.message : "Sign-out failed.";
+    }
+  });
+
+  observeAuth(user => {
+    if (!user) {
+      authStatus.textContent = "SIGNED OUT";
+      authEmail.textContent = "No account signed in";
+      tenantStatus.textContent = "Sign in with Google. Private features remain unavailable until tenant membership is provisioned.";
+      signOutButton.hidden = true;
+      portfolioWorkspace.hidden = true;
+      return;
+    }
+
+    void verifyTenantAccess(user).catch(error => {
+      authStatus.textContent = "API CONNECTION FAILED";
+      tenantStatus.textContent = error instanceof Error ? error.message : "Unable to verify tenant access.";
+      portfolioWorkspace.hidden = true;
+    });
+  });
+}
+
+portfolioForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const name = portfolioNameInput.value.trim();
+  if (!name) {
+    portfolioMessage.textContent = "Enter a portfolio name.";
+    return;
+  }
+
+  const token = await getCurrentIdToken();
+  if (!token) {
+    portfolioMessage.textContent = "Sign in before creating a portfolio.";
+    return;
+  }
+
+  const submitButton = portfolioForm.querySelector("button[type='submit']") as HTMLButtonElement;
+  submitButton.disabled = true;
+  portfolioMessage.textContent = "Creating portfolio…";
+  try {
+    const response = await fetch(apiUrl("/v1/portfolios"), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({ name, base_currency: "USD" })
+    });
+
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({})) as { detail?: string };
+      throw new Error(body.detail ?? `Portfolio creation failed (${response.status}).`);
+    }
+
+    portfolioNameInput.value = "";
+    portfolioMessage.textContent = "Portfolio created.";
+    await loadPrivatePortfolios();
+  } catch (error) {
+    portfolioMessage.textContent = error instanceof Error ? error.message : "Portfolio creation failed.";
+  } finally {
+    submitButton.disabled = false;
+  }
+});
