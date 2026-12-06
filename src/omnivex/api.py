@@ -1,8 +1,14 @@
 """Read-only research and tenant-scoped portfolio API. Trading is disabled."""
 from datetime import datetime
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -37,6 +43,23 @@ app = FastAPI(
     version=__version__,
     description="Authenticated quantitative research API. Live trading is disabled.",
 )
+
+_allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("OMNIVEX_CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+if "*" in _allowed_origins:
+    raise RuntimeError("OMNIVEX_CORS_ORIGINS must not contain a wildcard")
+if _allowed_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type", "Accept"],
+        max_age=600,
+    )
 
 
 class AnalyticsRequest(BaseModel):

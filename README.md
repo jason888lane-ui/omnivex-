@@ -25,6 +25,7 @@ Requires Python 3.11 or newer.
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+cp .env.example .env
 python -m pip install -e ".[dev]"
 pytest
 uvicorn omnivex.api:app --reload
@@ -57,6 +58,8 @@ Local development defaults to SQLite. Production requires PostgreSQL, deployed s
 - Duplicate source observations are rejected; stored market bars are queryable by tenant, symbol, interval, and time range.
 - Friction-aware fixed-allocation backtesting with portfolio drift, scheduled rebalancing, transaction costs, slippage, drawdown, and risk-adjusted statistics.
 - Interactive Three.js allocation console using actual API strategy weights.
+- Firebase Google sign-in, tenant-claim verification, and authenticated portfolio list/create workspace.
+- Operator-only tenant bootstrap and Firebase custom-claim provisioning scripts.
 - Automated Python tests and frontend production build in CI.
 
 ## Not yet implemented

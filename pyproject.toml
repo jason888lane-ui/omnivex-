@@ -16,11 +16,13 @@ dependencies = [
   "SQLAlchemy>=2.0,<3.0",
   "psycopg[binary]>=3.2,<4.0",
   "numpy>=1.26,<3.0",
-  "httpx>=0.27,<1.0"
+  "httpx>=0.27,<1.0",
+  "python-dotenv>=1.0,<2.0"
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0,<9.0", "ruff>=0.6,<1.0"]
+admin = ["firebase-admin>=7.8,<8.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
