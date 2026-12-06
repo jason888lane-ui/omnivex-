@@ -446,7 +446,8 @@ def ingest_market_data(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     report["persisted"] = True
-    report["stored_observations"] = stored
+    report["stored_observations"] = stored["inserted"]
+    report["duplicates_skipped"] = stored["duplicates_skipped"]
     return {
         "tenant_id": principal.tenant_id,
         "report": report,
@@ -558,6 +559,7 @@ def fetch_alpaca_market_data(
             source_id=source_id,
             source_version=source_version,
             bars=bars,
+            skip_existing=True,
         )
     except DuplicateMarketDataError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
