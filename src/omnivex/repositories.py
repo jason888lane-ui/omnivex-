@@ -561,10 +561,10 @@ def get_portfolio_price_history(
 ) -> dict:
     """Return aligned raw daily close histories from one consistent source."""
     require_active_membership(session, tenant_id, subject)
-    if not 60 <= limit <= 2000:
-        raise ValueError("history limit must be between 60 and 2000")
-    if minimum_observations < 60 or minimum_observations > limit:
-        raise ValueError("minimum observations must be between 60 and the history limit")
+    if not 252 <= limit <= 2000:
+        raise ValueError("history limit must be between 252 and 2000")
+    if minimum_observations < 252 or minimum_observations > limit:
+        raise ValueError("minimum observations must be between 252 and the history limit")
 
     portfolio = session.scalar(
         select(Portfolio).where(
