@@ -548,3 +548,89 @@ def calculate_portfolio_valuation(
         "positions": priced,
         "valuation_as_of": now.astimezone(timezone.utc).isoformat(),
     }
+
+
+def get_portfolio_price_history(
+    session: Session,
+    *,
+    tenant_id: str,
+    subject: str,
+    portfolio_id: str,
+    limit: int = 504,
+    minimum_observations: int = 60,
+) -> dict:
+    """Return aligned raw daily close histories for every position in a tenant portfolio."""
+    require_active_membership(session, tenant_id, subject)
+    if not 60 <= limit <= 2000:
+        raise ValueError("history limit must be between 60 and 2000")
+    if minimum_observations < 60 or minimum_observations > limit:
+        raise ValueError("minimum observations must be between 60 and the history limit")
+
+    portfolio = session.scalar(
+        select(Portfolio).where(
+            Portfolio.tenant_id == tenant_id,
+            Portfolio.id == portfolio_id,
+        )
+    )
+    if portfolio is None:
+        raise ValueError("portfolio not found")
+
+    positions = list(session.scalars(
+        select(PortfolioPosition)
+        .where(
+            PortfolioPosition.tenant_id == tenant_id,
+            PortfolioPosition.portfolio_id == portfolio_id,
+        )
+        .order_by(PortfolioPosition.symbol)
+    ))
+    if not positions:
+        raise ValueError("portfolio has no positions")
+
+    histories: dict[str, dict[str, float]] = {}
+    for position in positions:
+        rows = session.execute(
+            select(MarketDataBar.observed_at, MarketDataBar.close)
+            .where(
+                MarketDataBar.tenant_id == tenant_id,
+                MarketDataBar.symbol == position.symbol,
+                MarketDataBar.interval == "1d",
+                MarketDataBar.currency == position.currency,
+                MarketDataBar.adjustment_basis == "raw",
+            )
+            .order_by(MarketDataBar.observed_at.desc())
+            .limit(limit)
+        ).all()
+        values: dict[str, float] = {}
+        for observed_at, close in rows:
+            if observed_at.tzinfo is None or observed_at.utcoffset() is None:
+                observed_at = observed_at.replace(tzinfo=timezone.utc)
+            key = observed_at.astimezone(timezone.utc).isoformat()
+            values[key] = float(close)
+        if len(values) < minimum_observations:
+            raise ValueError(
+                f"{position.symbol} has fewer than {minimum_observations} raw daily prices"
+            )
+        histories[position.symbol] = values
+
+    common_timestamps = set.intersection(
+        *(set(values) for values in histories.values())
+    )
+    timestamps = sorted(common_timestamps)
+    if len(timestamps) < minimum_observations:
+        raise ValueError(
+            f"only {len(timestamps)} aligned daily observations; "
+            f"{minimum_observations} are required"
+        )
+
+    prices = {
+        symbol: [values[timestamp] for timestamp in timestamps]
+        for symbol, values in histories.items()
+    }
+    return {
+        "prices": prices,
+        "timestamps": timestamps,
+        "observations": len(timestamps),
+        "start": timestamps[0],
+        "end": timestamps[-1],
+        "symbols": sorted(prices),
+    }
