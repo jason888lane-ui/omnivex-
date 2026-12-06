@@ -57,6 +57,41 @@ class Portfolio(Base):
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     base_currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    cash_balance: Mapped[float] = mapped_column(Numeric(24, 8), nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class PortfolioPosition(Base):
+    """Manually maintained long-only portfolio position."""
+
+    __tablename__ = "portfolio_positions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "portfolio_id"],
+            ["portfolios.tenant_id", "portfolios.id"],
+            ondelete="CASCADE",
+            name="fk_position_tenant_portfolio",
+        ),
+        UniqueConstraint(
+            "tenant_id", "portfolio_id", "symbol",
+            name="uq_portfolio_position_symbol",
+        ),
+        Index(
+            "ix_positions_tenant_portfolio_symbol",
+            "tenant_id", "portfolio_id", "symbol",
+        ),
+        CheckConstraint("quantity > 0", name="ck_position_quantity_positive"),
+        CheckConstraint("average_cost >= 0", name="ck_position_average_cost_nonnegative"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    portfolio_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    symbol: Mapped[str] = mapped_column(String(20), nullable=False)
+    quantity: Mapped[float] = mapped_column(Numeric(28, 10), nullable=False)
+    average_cost: Mapped[float] = mapped_column(Numeric(24, 8), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
