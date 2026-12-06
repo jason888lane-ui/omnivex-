@@ -467,12 +467,12 @@ def test_alpaca_provider_route_fetches_and_persists_data(monkeypatch):
     fake = FakeProvider()
     monkeypatch.setattr(
         "omnivex.api.AlpacaMarketDataClient.from_env",
-        staticmethod(lambda: fake),
+        staticmethod(lambda adjustment=None: fake),
     )
     try:
         response = client.post(
             "/v1/market-data/providers/alpaca/SPY/sync"
-            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
+            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z&adjustment=all"
         )
         assert response.status_code == 200
         report = response.json()["report"]
@@ -486,7 +486,7 @@ def test_alpaca_provider_route_fetches_and_persists_data(monkeypatch):
 
         repeated = client.post(
             "/v1/market-data/providers/alpaca/SPY/sync"
-            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
+            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z&adjustment=all"
         )
         assert repeated.status_code == 200
         assert repeated.json()["report"]["stored_observations"] == 0
@@ -506,7 +506,7 @@ def test_alpaca_provider_route_returns_503_when_credentials_are_missing(monkeypa
 
     monkeypatch.setattr(
         "omnivex.api.AlpacaMarketDataClient.from_env",
-        staticmethod(missing_credentials),
+        staticmethod(lambda adjustment=None: missing_credentials()),
     )
     try:
         response = client.post(
