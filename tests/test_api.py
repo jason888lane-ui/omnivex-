@@ -430,8 +430,8 @@ def test_market_data_is_isolated_between_tenants():
 
 
 def test_alpaca_provider_route_requires_authentication():
-    response = client.get(
-        "/v1/market-data/providers/alpaca/SPY"
+    response = client.post(
+        "/v1/market-data/providers/alpaca/SPY/sync"
         "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
     )
     assert response.status_code == 401
