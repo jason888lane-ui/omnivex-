@@ -6,6 +6,8 @@
 - Every private FastAPI route verifies an active database membership after JWT signature/issuer/audience verification. Repository operations repeat the membership check before tenant-scoped reads and writes.
 - Portfolio creation and market-data ingestion write tenant-scoped audit events in the same transaction as their data changes.
 - Market-data observations carry source ID/version, symbol, interval, currency, adjustment basis, exchange observation time, OHLCV, and ingestion time.
+- Portfolio positions store long-only quantities, positive average cost, and a currency matching the portfolio base currency. Cash balances are recorded at portfolio creation.
+- Portfolio valuation uses the latest stored raw daily bar only. Missing raw prices remain unpriced; stale data is explicitly flagged. No FX conversion is performed.
 - Duplicate source observations are rejected by a database unique constraint. No market-data update or delete API is exposed.
 - SQLite tests exercise tenant separation, membership revocation, market-data ingestion, duplicate rejection, and retrieval.
 - PostgreSQL RLS policy baseline is in `migrations/postgresql_rls.sql`.
@@ -28,7 +30,8 @@ pytest
 
 1. Create the tenant, membership, portfolio, snapshot, and audit tables from the SQLAlchemy schema.
 2. Apply `migrations/0002_market_data_bars.sql` to create market-data storage, its unique constraint, tenant policy, and immutable-row trigger.
-3. Apply `migrations/postgresql_rls.sql` to enable and force RLS across all tenant-owned tables.
+3. Apply `migrations/0003_portfolio_positions.sql` to add portfolio cash balances and positions.
+4. Apply `migrations/postgresql_rls.sql` to enable and force RLS across all tenant-owned tables.
 
 The SQL migration files are currently manual PostgreSQL scripts. The repository does
 not yet include an Alembic migration runner or an automated production migration job.
@@ -65,7 +68,10 @@ rejected by repository operations.
 
 - `GET /v1/me`: verified subject and tenant context.
 - `GET /v1/portfolios`: list portfolios for the authenticated tenant.
-- `POST /v1/portfolios`: create a portfolio and append an audit event.
+- `POST /v1/portfolios`: create a portfolio and record its starting cash balance.
+- `GET /v1/portfolios/{portfolio_id}/positions`: list tenant-scoped positions.
+- `PUT /v1/portfolios/{portfolio_id}/positions/{symbol}`: create or update a long-only position and append an audit event.
+- `GET /v1/portfolios/{portfolio_id}/valuation`: value positions using the latest stored raw daily bars.
 - `GET /v1/audit?limit=100`: read tenant-scoped audit events (limit 1–500).
 - `POST /v1/risk/evaluate`: evaluate a supplied snapshot for an active tenant member.
 - `POST /v1/analytics/historical`: calculate historical metrics from caller-supplied aligned prices.
@@ -75,7 +81,7 @@ rejected by repository operations.
 - `POST /v1/market-data/providers/alpaca/{symbol}/sync`: fetch historical bars using configured data-only Alpaca credentials, then persist them for the authenticated tenant.
 
 All routes above require an active membership record. The API does not accept a tenant
-ID in the request body. Portfolio, audit, and market-data responses are filtered by
+ID in the request body. Portfolio, position, audit, and market-data responses are filtered by
 the signed token tenant claim and checked against the membership table.
 
 ## Explicit limitations
@@ -88,6 +94,4 @@ requires a deployed PostgreSQL instance, migration automation, RLS integration t
 using a non-owner application role, operational secret management, backup/restore
 tests, and an independent security review.
 
-Market-data ingestion accepts caller-supplied observations only. A licensed provider
-adapter, provider authentication, source licensing verification, feed monitoring, and
-corporate-action reconciliation remain separate unfinished work.
+Portfolio positions are manually entered and are not synced from a broker. Valuation uses only raw daily prices in the portfolio's base currency; FX conversion, corporate-action reconciliation, and broker reconciliation are not implemented. Market-data ingestion accepts caller-supplied observations or the optional Alpaca adapter; source licensing and feed monitoring remain operator responsibilities.
