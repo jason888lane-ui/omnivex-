@@ -39,6 +39,11 @@ This is verified identity context, not yet complete persisted multi-tenant autho
 
 Private endpoints: `GET /v1/me` and `POST /v1/risk/evaluate`. Public endpoints: `GET /health` and `GET /strategies`.
 
+## Portfolio persistence foundation
+SQLAlchemy models and tenant-scoped repository functions are available for tenants, memberships, portfolios, portfolio snapshots, and audit events. See [persistence and tenant isolation](docs/persistence-and-tenancy.md). PostgreSQL schema and RLS scripts are under `migrations/`.
+
+This is not yet connected to the FastAPI request lifecycle. Do not store customer data or treat tenant isolation as production-ready until database-backed membership checks are enforced on every private route and PostgreSQL RLS is deployed and tested.
+
 ## Current capabilities
 - Separate aggressive and passive strategy profiles.
 - Deterministic portfolio allocation normalization.
@@ -48,7 +53,7 @@ Private endpoints: `GET /v1/me` and `POST /v1/risk/evaluate`. Public endpoints: 
 - Automated unit tests.
 
 ## Not yet implemented
-Live market-data adapters, broker integrations, production identity and tenant isolation, persistent audit storage, CUDA-Q experiments, and deployment infrastructure. These must be added and tested independently.
+Live market-data adapters, broker integrations, FastAPI database integration, production tenant isolation, persistent audit operations, CUDA-Q experiments, and deployment infrastructure. These must be added and tested independently.
 
 ## Investment disclaimer
 OMNIVEX does not guarantee profits, returns, or capital preservation. Historical performance and simulated results do not establish future results. This software is not yet authorized for live trading.
