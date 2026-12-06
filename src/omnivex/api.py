@@ -1,5 +1,5 @@
 """Read-only research and tenant-scoped portfolio API. Trading is disabled."""
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,7 +29,7 @@ app = FastAPI(
 
 class AnalyticsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    prices: dict[str, list[float]] = Field(min_length=1, max_length=30)
+    prices: dict[str, Annotated[list[float], Field(min_length=3, max_length=5000)]] = Field(min_length=1, max_length=30)
     weights: dict[str, float] = Field(min_length=1, max_length=30)
     cash_weight: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
     annual_risk_free_rate: float = Field(default=0.0, ge=-0.99, le=1.0, allow_inf_nan=False)
