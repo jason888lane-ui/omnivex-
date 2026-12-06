@@ -92,10 +92,13 @@ transaction-local tenant setting must be set from the verified claim before tena
 queries. Do not use a superuser, table owner, or migration role for normal API traffic.
 
 The private browser workspace currently supports listing and creating portfolios,
-recording manual long-only positions, and viewing valuations from stored raw daily prices. Research APIs include historical analytics, mean-variance optimization,
+recording manual long-only positions, viewing valuations from stored raw daily prices, and requesting audited aggressive/passive historical research recommendations with SENTINEL proposal checks. Research APIs include historical analytics, mean-variance optimization,
 fixed-allocation backtesting, risk evaluation, market-data validation/ingestion, and
 the optional Alpaca market-data synchronization endpoint. All of these are research
-or data operations; broker order execution remains disabled.
+or data operations; broker order execution remains disabled. Tenant audit history also
+exposes bounded SHA-256 Merkle roots and inclusion proofs. These roots are not externally
+anchored, so they prove inclusion relative to the returned snapshot but do not by
+themselves prevent a privileged database operator from rewriting the entire ledger.
 
 ## Local setup
 
