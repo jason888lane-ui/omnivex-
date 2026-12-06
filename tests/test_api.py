@@ -742,6 +742,9 @@ def test_portfolio_agent_recommendations_use_aligned_raw_history():
         assert passive_body["recommendation"]["constraints"]["max_asset_weight"] == 0.35
         assert aggressive_body["audit_event_id"]
         assert passive_body["audit_event_id"]
+        assert aggressive_body["snapshot_id"]
+        assert aggressive_body["risk_decision"]["approved"] is True
+        assert passive_body["risk_decision"]["approved"] is True
         actions = [event["action"] for event in client.get("/v1/audit").json()]
         assert actions.count("agent.recommendation.generated") == 2
     finally:
