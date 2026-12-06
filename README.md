@@ -37,7 +37,7 @@ Private API routes require RS256 Bearer JWT verification. Configure the Firebase
 
 This is verified identity context, not yet complete persisted multi-tenant authorization. There is no customer portfolio database in this milestone.
 
-Private endpoints: `GET /v1/me` and `POST /v1/risk/evaluate`. Public endpoints: `GET /health` and `GET /strategies`.
+Private endpoints: `GET /v1/me`, `GET/POST /v1/portfolios`, `GET /v1/audit`, and `POST /v1/risk/evaluate`. All require an active database membership. Public endpoints: `GET /health` and `GET /strategies`.
 
 ## Portfolio persistence foundation
 SQLAlchemy models and tenant-scoped repository functions are available for tenants, memberships, portfolios, portfolio snapshots, and audit events. See [persistence and tenant isolation](docs/persistence-and-tenancy.md). PostgreSQL schema and RLS scripts are under `migrations/`.
