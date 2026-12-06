@@ -27,7 +27,7 @@ class Principal:
 
 @lru_cache(maxsize=4)
 def _jwks_client(uri: str) -> PyJWKClient:
-    return PyJWKClient(uri, cache_jwk_set=True, lifespan=300)
+    return PyJWKClient(uri, cache_jwk_set=True, lifespan=300, timeout=5)
 
 
 def verify_access_token(token: str) -> Principal:
@@ -56,7 +56,7 @@ def verify_access_token(token: str) -> Principal:
 
     subject = claims.get("sub")
     tenant_id = claims.get("omnivex_tenant_id")
-    if not isinstance(subject, str) or not subject or not isinstance(tenant_id, str) or not tenant_id:
+    if (not isinstance(subject, str) or not subject.strip() or len(subject) > 256\n            or not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128):
         raise HTTPException(status_code=403, detail="Token lacks required OMNIVEX identity claims")
 
     return Principal(subject=subject, tenant_id=tenant_id, issuer=issuer)
