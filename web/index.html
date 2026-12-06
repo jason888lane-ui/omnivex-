@@ -21,6 +21,31 @@
             <button id="aggressive-mode" class="mode-button" type="button">AGGRESSIVE</button>
           </div>
         </section>
+        <section class="account-strip" aria-label="Secure account access">
+          <div class="account-copy">
+            <p class="eyebrow">SECURE ACCOUNT / GOOGLE IDENTITY</p>
+            <strong id="auth-status">AUTHENTICATION NOT CONFIGURED</strong>
+            <span id="auth-email" class="account-email">No account signed in</span>
+            <p id="tenant-status" class="account-note">Configure the Firebase web app and provision a tenant claim to access private portfolio features.</p>
+          </div>
+          <div class="account-actions">
+            <button id="sign-in" class="account-button primary" type="button">SIGN IN WITH GOOGLE</button>
+            <button id="sign-out" class="account-button" type="button" hidden>SIGN OUT</button>
+          </div>
+        </section>
+        <section id="portfolio-workspace" class="portfolio-workspace" hidden>
+          <div class="workspace-heading">
+            <div><p class="eyebrow">PRIVATE WORKSPACE / TENANT PORTFOLIOS</p><h2>Your portfolios</h2></div>
+            <span class="workspace-lock">MEMBERSHIP VERIFIED</span>
+          </div>
+          <form id="portfolio-form" class="portfolio-form">
+            <label for="portfolio-name">Create portfolio</label>
+            <input id="portfolio-name" name="portfolio-name" maxlength="120" placeholder="e.g. Long-term core" required />
+            <button class="account-button primary" type="submit">CREATE PORTFOLIO</button>
+          </form>
+          <ul id="portfolio-list" class="portfolio-list"><li class="muted">No portfolios loaded.</li></ul>
+          <p id="portfolio-message" class="account-note" role="status"></p>
+        </section>
         <section class="dashboard">
           <div class="scene-panel">
             <div class="panel-heading"><div><p class="eyebrow">NEXUS / 3D ALLOCATION MAP</p><h2 id="scene-title">Passive architecture</h2></div><span class="live-label"><i></i> INTERACTIVE MODEL</span></div>
