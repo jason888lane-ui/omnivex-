@@ -248,7 +248,7 @@ def portfolio_agent_recommendation(
             subject=principal.subject,
             portfolio_id=portfolio_id,
             limit=504,
-            minimum_observations=60,
+            minimum_observations=252,
         )
         current_weights = {
             item["symbol"]: item["weight"]
