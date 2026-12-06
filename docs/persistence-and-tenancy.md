@@ -3,7 +3,7 @@
 ## Delivered foundation
 - SQLAlchemy 2.x models for tenants, memberships, portfolios, portfolio snapshots, and audit events.
 - Composite tenant/portfolio foreign key on snapshots prevents a snapshot from referencing a portfolio under a different tenant.
-- Repository operations require both `tenant_id` and authenticated `subject`, then verify active membership before reading or writing.
+- Every private FastAPI route now verifies an active database membership after JWT signature/issuer/audience verification. Repository operations repeat the membership check before tenant-scoped reads and writes.
 - Portfolio creation writes a tenant-scoped audit event in the same transaction.
 - SQLite tests exercise tenant separation and membership revocation behavior.
 - PostgreSQL RLS policy baseline is in `migrations/postgresql_rls.sql`.
@@ -31,4 +31,4 @@ Use a dedicated non-owner application role without `BYPASSRLS`; table owners and
 `bootstrap_tenant` is an operator-only provisioning function. It generates the tenant ID before insert, sets the transaction-local RLS context to that ID, then creates the tenant and initial owner membership. It must not be exposed as a public self-service endpoint. Memberships are unique per tenant and subject; inactive memberships are rejected by repository operations.
 
 ## Explicit limitations
-This commit establishes persistence models and tenant-aware repository functions. It does **not** yet wire the repositories into FastAPI request handling, create or run a PostgreSQL database, apply RLS in a live database, or provide an Alembic migration runner. The existing authenticated API still uses verified token context but does not yet consult persisted membership. Those steps are required before storing customer data or claiming production-grade tenant isolation.
+This milestone wires database-backed membership authorization into all current private FastAPI routes. SQLite tests cover missing and inactive memberships. It does **not** create or run a PostgreSQL database, apply RLS in a live database, or provide an Alembic migration runner. Production readiness still requires a deployed PostgreSQL instance, schema/RLS application, non-owner database role, PostgreSQL integration tests, and operational secret management.
