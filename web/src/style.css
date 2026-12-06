@@ -100,3 +100,13 @@ footer{display:flex;justify-content:space-between;gap:20px;padding:28px 2px 0;co
 .position-list li{display:block;border:0;border-radius:5px;background:#111d2a;padding:8px 10px;color:#c3d1df;font:10px "DM Mono",monospace}
 .portfolio-valuation{margin:10px 0 0;color:#a9d8cd;font:10px "DM Mono",monospace;line-height:1.6}
 @media(max-width:760px){.position-entry-form{grid-template-columns:1fr 1fr}.position-entry-form button{grid-column:1/-1}}
+
+
+.recommendation-actions{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
+.recommendation-panel{border:1px solid #30475a;border-radius:7px;background:#0a1722;padding:12px;margin:8px 0;color:#bcd0dc;font-size:10px;line-height:1.6}
+.recommendation-panel strong{display:block;color:#9de8dc;font:10px "DM Mono",monospace;letter-spacing:.08em}
+.recommendation-panel p{margin:7px 0}
+.recommendation-panel ul{display:flex;flex-wrap:wrap;gap:7px;list-style:none;padding:0;margin:8px 0}
+.recommendation-panel li{background:#14283a;border-radius:5px;padding:5px 8px;font:9px "DM Mono",monospace;color:#d2e1e9}
+.recommendation-panel small{display:block;color:#6f879c;font:8px "DM Mono",monospace;overflow-wrap:anywhere}
+.recommendation-panel p:last-child{color:#e4b98a;font-size:9px}
