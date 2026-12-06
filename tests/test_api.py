@@ -1,5 +1,5 @@
 import pytest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from omnivex.providers.alpaca import ProviderNotConfiguredError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from omnivex.api import app
 from omnivex.auth import Principal, get_current_principal
 from omnivex.database import get_session
+from omnivex.merkle import hash_audit_event, verify_merkle_proof
 from omnivex.db_models import Base, Membership, Tenant
 
 client = TestClient(app)
@@ -467,12 +468,12 @@ def test_alpaca_provider_route_fetches_and_persists_data(monkeypatch):
     fake = FakeProvider()
     monkeypatch.setattr(
         "omnivex.api.AlpacaMarketDataClient.from_env",
-        staticmethod(lambda: fake),
+        staticmethod(lambda adjustment=None: fake),
     )
     try:
         response = client.post(
             "/v1/market-data/providers/alpaca/SPY/sync"
-            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
+            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z&adjustment=all"
         )
         assert response.status_code == 200
         report = response.json()["report"]
@@ -486,7 +487,7 @@ def test_alpaca_provider_route_fetches_and_persists_data(monkeypatch):
 
         repeated = client.post(
             "/v1/market-data/providers/alpaca/SPY/sync"
-            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z"
+            "?start=2026-12-01T00:00:00Z&end=2026-12-07T00:00:00Z&adjustment=all"
         )
         assert repeated.status_code == 200
         assert repeated.json()["report"]["stored_observations"] == 0
@@ -506,7 +507,7 @@ def test_alpaca_provider_route_returns_503_when_credentials_are_missing(monkeypa
 
     monkeypatch.setattr(
         "omnivex.api.AlpacaMarketDataClient.from_env",
-        staticmethod(missing_credentials),
+        staticmethod(lambda adjustment=None: missing_credentials()),
     )
     try:
         response = client.post(
@@ -536,7 +537,6 @@ def test_portfolio_positions_and_valuation_use_persisted_raw_market_data():
         raw_payload["bars"][0]["adjustment"] = "raw"
         ingested = client.post("/v1/market-data/ingest", json=raw_payload)
         assert ingested.status_code == 201
-
         saved = client.put(
             f"/v1/portfolios/{portfolio_id}/positions/SPY",
             json={"quantity": 2, "average_cost": 90, "currency": "USD"},
@@ -662,5 +662,145 @@ def test_portfolio_positions_are_not_visible_to_other_tenants():
         valuation = client.get(f"/v1/portfolios/{portfolio_id}/valuation")
         assert positions.status_code == 404
         assert valuation.status_code == 404
+    finally:
+        clear_overrides()
+
+
+
+def test_portfolio_agent_recommendations_use_aligned_raw_history():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        created = client.post(
+            "/v1/portfolios",
+            json={"name": "Research Portfolio", "cash_balance": 1000},
+        )
+        portfolio_id = created.json()["id"]
+
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        bars = []
+        for index in range(252):
+            price = 100.0 + index * 0.1
+            bars.append({
+                "symbol": "SPY",
+                "timestamp": (now - timedelta(days=251 - index)).isoformat(),
+                "interval": "1d",
+                "currency": "USD",
+                "adjustment": "raw",
+                "open": price,
+                "high": price * 1.01,
+                "low": price * 0.99,
+                "close": price,
+                "volume": 1000 + index,
+            })
+        ingested = client.post(
+            "/v1/market-data/ingest",
+            json={
+                "source_id": "alpaca:iex",
+                "source_version": "market-data-v2",
+                "bars": bars,
+            },
+        )
+        assert ingested.status_code == 201
+        adjusted_bars = [
+            {**bar, "adjustment": "split_and_dividend_adjusted"}
+            for bar in bars
+        ]
+        adjusted_ingested = client.post(
+            "/v1/market-data/ingest",
+            json={
+                "source_id": "alpaca:iex",
+                "source_version": "market-data-v2",
+                "bars": adjusted_bars,
+            },
+        )
+        assert adjusted_ingested.status_code == 201
+
+
+        saved = client.put(
+            f"/v1/portfolios/{portfolio_id}/positions/SPY",
+            json={"quantity": 1, "average_cost": 100},
+        )
+        assert saved.status_code == 200
+
+        aggressive = client.get(
+            f"/v1/portfolios/{portfolio_id}/recommendations/aggressive"
+        )
+        passive = client.get(
+            f"/v1/portfolios/{portfolio_id}/recommendations/passive"
+        )
+        assert aggressive.status_code == 200
+        assert passive.status_code == 200
+
+        aggressive_body = aggressive.json()
+        passive_body = passive.json()
+        assert aggressive_body["history"]["observations"] == 252
+        assert aggressive_body["recommendation"]["strategy"] == "aggressive"
+        assert passive_body["recommendation"]["strategy"] == "passive"
+        assert aggressive_body["execution"] == "disabled"
+        assert aggressive_body["recommendation"]["constraints"]["max_asset_weight"] == 0.55
+        assert passive_body["recommendation"]["constraints"]["max_asset_weight"] == 0.35
+        assert aggressive_body["audit_event_id"]
+        assert passive_body["audit_event_id"]
+        assert aggressive_body["snapshot_id"]
+        assert aggressive_body["risk_decision"]["approved"] is True
+        assert passive_body["risk_decision"]["approved"] is True
+        actions = [event["action"] for event in client.get("/v1/audit").json()]
+        assert actions.count("agent.recommendation.generated") == 2
+    finally:
+        clear_overrides()
+
+
+def test_portfolio_agent_recommendation_requires_authentication():
+    response = client.get(
+        "/v1/portfolios/portfolio-123/recommendations/aggressive"
+    )
+    assert response.status_code == 401
+
+
+
+def test_audit_merkle_root_and_event_inclusion_proof():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        created = client.post("/v1/portfolios", json={"name": "Merkle test"})
+        assert created.status_code == 201
+
+        events = client.get("/v1/audit").json()
+        event_id = events[0]["id"]
+        root_response = client.get("/v1/audit/merkle")
+        proof_response = client.get(f"/v1/audit/{event_id}/proof")
+
+        assert root_response.status_code == 200
+        assert proof_response.status_code == 200
+        root = root_response.json()
+        proof = proof_response.json()
+        assert root["root"] == proof["root"]
+        assert root["leaf_count"] == proof["leaf_count"]
+        assert proof["externally_anchored"] is False
+
+        leaf = hash_audit_event(proof["event"])
+        assert leaf == proof["leaf_hash"]
+        assert verify_merkle_proof(leaf, proof["proof"], proof["root"])
+    finally:
+        clear_overrides()
+
+
+def test_audit_merkle_proof_is_tenant_scoped():
+    factory = install_test_database()
+    seed_membership(factory, tenant_id="tenant-alpha", subject="alice")
+    seed_membership(factory, tenant_id="tenant-beta", subject="bob")
+    install_principal(subject="alice", tenant_id="tenant-alpha")
+    try:
+        created = client.post("/v1/portfolios", json={"name": "Alice audit"})
+        event_id = client.get("/v1/audit").json()[0]["id"]
+
+        app.dependency_overrides[get_current_principal] = lambda: Principal(
+            subject="bob", tenant_id="tenant-beta", issuer="https://issuer.example"
+        )
+        response = client.get(f"/v1/audit/{event_id}/proof")
+        assert response.status_code == 404
     finally:
         clear_overrides()
