@@ -59,7 +59,7 @@ def run_stress_scenarios(
         if any(not isfinite(v) or v <= -1.0 or v > 5.0 for v in shocks.values()):
             raise ValueError("shocks must be finite, greater than -100%, and at most +500%")
         unknown = set(shocks) - set(normalized) - {"__ALL__"}
-        if unknown:
+        if scenarios is not None and unknown:
             raise ValueError(f"scenario {scenario_name} contains unknown symbols: {sorted(unknown)}")
         fallback = shocks.get("__ALL__", 0.0)
         contributions = {
