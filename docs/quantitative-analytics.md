@@ -89,6 +89,13 @@ future profitability. Further work requires longer rolling-origin tests,
 multiple market regimes, pre-registered model selection, benchmark comparisons,
 and stress testing.
 
+A portfolio-specific route, `POST /v1/portfolios/{portfolio_id}/forecast/walk-forward`,
+uses the tenant's stored split-and-dividend-adjusted daily price history. It requires
+at least the requested training and test window plus one initial price observation,
+and all portfolio symbols must share a consistent data source. This lets an
+authenticated portfolio owner run the diagnostic without copying price arrays
+into the request.
+
 ## Market-data validation, persistence, and Alpaca adapter
 
 `omnivex.market_data.validate_market_batch` validates OHLCV bars, timestamps,
