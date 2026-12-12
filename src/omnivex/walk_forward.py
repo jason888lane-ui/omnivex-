@@ -27,7 +27,7 @@ def run_walk_forward_forecast(
     *,
     method: ForecastMethod = "historical_mean",
     training_window: int = 252,
-    test_window: int = 63,
+    test_window: int = 21,
     ewma_decay: float = 0.94,
 ) -> dict:
     """Evaluate rolling one-step forecasts using only observations available then.
