@@ -77,7 +77,7 @@ The response reports per-asset and equally pooled diagnostics:
 - Each one-step forecast paired with its realized return.
 
 Training windows range from 20 to 1,000 returns and test windows from 5 to 252
-returns. The default is 252 training observations and 63 out-of-sample
+returns. The default is 252 training observations and 21 out-of-sample
 observations. All input price series must be aligned, finite, and positive.
 
 This is a baseline evaluation harness, not an assertion that the historical mean
