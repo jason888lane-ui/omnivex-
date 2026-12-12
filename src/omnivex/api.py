@@ -86,7 +86,7 @@ class WalkForwardForecastRequest(BaseModel):
     prices: dict[str, Annotated[list[float], Field(min_length=3, max_length=5000)]] = Field(min_length=1, max_length=30)
     method: Literal["historical_mean", "ewma"] = "historical_mean"
     training_window: int = Field(default=252, ge=20, le=1000)
-    test_window: int = Field(default=63, ge=5, le=252)
+    test_window: int = Field(default=21, ge=5, le=252)
     ewma_decay: float = Field(default=0.94, gt=0.5, lt=1.0, allow_inf_nan=False)
 
 
@@ -94,7 +94,7 @@ class PortfolioWalkForwardRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     method: Literal["historical_mean", "ewma"] = "historical_mean"
     training_window: int = Field(default=252, ge=20, le=1000)
-    test_window: int = Field(default=63, ge=5, le=252)
+    test_window: int = Field(default=21, ge=5, le=252)
     ewma_decay: float = Field(default=0.94, gt=0.5, lt=1.0, allow_inf_nan=False)
 
 
