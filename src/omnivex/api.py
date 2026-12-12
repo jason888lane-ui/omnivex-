@@ -47,6 +47,7 @@ from .repositories import (
     upsert_portfolio_position,
 )
 from .risk import DEFAULT_LIMITS, evaluate_allocation
+from .walk_forward import run_walk_forward_forecast
 
 app = FastAPI(
     title="OMNIVEX",
@@ -78,6 +79,15 @@ class AnalyticsRequest(BaseModel):
     weights: dict[str, float] = Field(min_length=1, max_length=30)
     cash_weight: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
     annual_risk_free_rate: float = Field(default=0.0, ge=-0.99, le=1.0, allow_inf_nan=False)
+
+
+class WalkForwardForecastRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prices: dict[str, Annotated[list[float], Field(min_length=3, max_length=5000)]] = Field(min_length=1, max_length=30)
+    method: Literal["historical_mean", "ewma"] = "historical_mean"
+    training_window: int = Field(default=252, ge=20, le=1000)
+    test_window: int = Field(default=63, ge=5, le=252)
+    ewma_decay: float = Field(default=0.94, gt=0.5, lt=1.0, allow_inf_nan=False)
 
 
 class OptimizationRequest(BaseModel):
@@ -615,6 +625,29 @@ def historical_analytics(
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"tenant_id": principal.tenant_id, **result, "execution": "disabled"}
+
+
+@app.post("/v1/forecast/walk-forward")
+def walk_forward_forecast(
+    request: WalkForwardForecastRequest,
+    principal: Principal = Depends(get_authorized_principal),
+) -> dict:
+    """Evaluate rolling forecasts out of sample; never submits orders."""
+    try:
+        result = run_walk_forward_forecast(
+            request.prices,
+            method=request.method,
+            training_window=request.training_window,
+            test_window=request.test_window,
+            ewma_decay=request.ewma_decay,
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "tenant_id": principal.tenant_id,
+        **result,
+        "execution": "disabled",
+    }
 
 
 @app.post("/v1/optimization/mean-variance")
