@@ -64,8 +64,8 @@ def apply_migrations(dsn: str, migrations_dir: Path | None = None) -> list[str]:
     return applied
 
 
-def grant_runtime_privileges(connection: psycopg.Connection, role_name: str) -> None:
-    """Grant least-privilege table access to a separate non-owner runtime role."""
+def validate_runtime_role(connection: psycopg.Connection, role_name: str) -> str:
+    """Reject runtime roles that can assume privileged or table-owner identities."""
     role = role_name.strip()
     if not role:
         raise ValueError("OMNIVEX_RUNTIME_DB_ROLE is required")
@@ -84,6 +84,54 @@ def grant_runtime_privileges(connection: psycopg.Connection, role_name: str) -> 
         raise ValueError("runtime database role must not be SUPERUSER or BYPASSRLS")
     if not role_info[2]:
         raise ValueError("runtime database role must have LOGIN")
+
+    privileged_memberships = connection.execute(
+        """
+        SELECT privileged.rolname
+        FROM pg_roles AS privileged
+        WHERE (privileged.rolsuper OR privileged.rolbypassrls)
+          AND pg_has_role(%s, privileged.oid, 'MEMBER')
+        LIMIT 1
+        """,
+        (role,),
+    ).fetchone()
+    if privileged_memberships is not None:
+        raise ValueError(
+            "runtime database role must not be a member of SUPERUSER or BYPASSRLS roles"
+        )
+
+    owned_tables = connection.execute(
+        """
+        SELECT relation.relname
+        FROM pg_class AS relation
+        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+        WHERE namespace.nspname = 'public'
+          AND relation.relkind IN ('r', 'p')
+          AND relation.relname = ANY(%s)
+          AND pg_has_role(%s, relation.relowner, 'MEMBER')
+        LIMIT 1
+        """,
+        ([
+            "tenants",
+            "memberships",
+            "portfolios",
+            "portfolio_positions",
+            "portfolio_snapshots",
+            "audit_events",
+            "market_data_bars",
+        ], role),
+    ).fetchone()
+    if owned_tables is not None:
+        raise ValueError(
+            "runtime database role must not own or inherit ownership of OMNIVEX tables"
+        )
+
+    return role
+
+
+def grant_runtime_privileges(connection: psycopg.Connection, role_name: str) -> None:
+    """Grant least-privilege table access to a separate non-owner runtime role."""
+    role = validate_runtime_role(connection, role_name)
 
     with connection.transaction():
         connection.execute(
@@ -114,7 +162,6 @@ def grant_runtime_privileges(connection: psycopg.Connection, role_name: str) -> 
                 sql.Identifier(role)
             )
         )
-
 
 def main() -> None:
     raw_url = os.getenv("OMNIVEX_DATABASE_URL", "")
