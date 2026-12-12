@@ -60,6 +60,14 @@ def test_postgresql_rls_and_append_only_guards():
         )
         admin.execute(
             """
+            INSERT INTO memberships (id, tenant_id, subject, role, active)
+            VALUES
+              ('membership-alpha', 'tenant-alpha', 'owner-alpha', 'owner', true),
+              ('membership-beta', 'tenant-beta', 'owner-beta', 'owner', true)
+            """
+        )
+        admin.execute(
+            """
             INSERT INTO portfolios (id, tenant_id, name, base_currency)
             VALUES
               ('portfolio-alpha', 'tenant-alpha', 'Alpha portfolio', 'USD'),
@@ -86,6 +94,10 @@ def test_postgresql_rls_and_append_only_guards():
                 "SELECT id FROM portfolios ORDER BY id"
             ).fetchall()
             assert visible == [("portfolio-alpha",)]
+            memberships = app.execute(
+                "SELECT tenant_id FROM memberships ORDER BY tenant_id"
+            ).fetchall()
+            assert memberships == [("tenant-alpha",)]
 
             app.execute(
                 """
