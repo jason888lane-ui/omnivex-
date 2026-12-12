@@ -126,7 +126,18 @@ def test_postgresql_rls_and_append_only_guards():
                 "SELECT set_config('omnivex.tenant_id', %s, true)",
                 ("tenant-alpha",),
             )
-            with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 app.execute(
+                    "UPDATE audit_events SET action = 'tampered' WHERE id = 'audit-alpha'"
+                )
+
+    with psycopg.connect(admin_url) as admin:
+        with admin.transaction():
+            admin.execute(
+                "SELECT set_config('omnivex.tenant_id', %s, true)",
+                ("tenant-alpha",),
+            )
+            with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
+                admin.execute(
                     "UPDATE audit_events SET action = 'tampered' WHERE id = 'audit-alpha'"
                 )
