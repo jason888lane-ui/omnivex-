@@ -532,7 +532,7 @@ async function loadPrivatePortfolios(): Promise<void> {
             body: JSON.stringify({
               method: "historical_mean",
               training_window: 252,
-              test_window: 63
+              test_window: 21
             })
           }
         );
@@ -560,7 +560,7 @@ async function loadPrivatePortfolios(): Promise<void> {
         const title = document.createElement("strong");
         title.textContent = "WALK-FORWARD OUT-OF-SAMPLE RESULTS";
         const context = document.createElement("p");
-        context.textContent = `${data.method.replaceAll("_", " ").toUpperCase()} · ${data.history.observations} aligned daily prices · ${data.history.start.slice(0, 10)} to ${data.history.end.slice(0, 10)} · 252-day training / 63-day test`;
+        context.textContent = `${data.method.replaceAll("_", " ").toUpperCase()} · ${data.history.observations} aligned daily prices · ${data.history.start.slice(0, 10)} to ${data.history.end.slice(0, 10)} · 252-day training / 21-day test`;
         const metrics = document.createElement("ul");
         for (const [symbol, result] of Object.entries(data.assets)) {
           const row = document.createElement("li");
