@@ -1,6 +1,16 @@
+import importlib.util
+from pathlib import Path
+
 import pytest
 
-from scripts.migrate import MIGRATIONS, normalize_dsn, validate_runtime_role
+_MIGRATION_PATH = Path(__file__).resolve().parents[1] / "scripts" / "migrate.py"
+_MIGRATION_SPEC = importlib.util.spec_from_file_location("omnivex_migrate", _MIGRATION_PATH)
+assert _MIGRATION_SPEC is not None and _MIGRATION_SPEC.loader is not None
+_migration_module = importlib.util.module_from_spec(_MIGRATION_SPEC)
+_MIGRATION_SPEC.loader.exec_module(_migration_module)
+MIGRATIONS = _migration_module.MIGRATIONS
+normalize_dsn = _migration_module.normalize_dsn
+validate_runtime_role = _migration_module.validate_runtime_role
 
 
 def test_migration_runner_normalizes_sqlalchemy_psycopg_url():
