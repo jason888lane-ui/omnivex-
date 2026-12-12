@@ -56,7 +56,7 @@ def market_data_payload():
         "source_version": "v1",
         "bars": [{
             "symbol": "SPY",
-            "timestamp": "2026-12-06T14:00:00Z",
+            "timestamp": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
             "interval": "1d",
             "currency": "USD",
             "adjustment": "split_adjusted",
