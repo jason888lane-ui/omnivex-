@@ -90,6 +90,14 @@ class WalkForwardForecastRequest(BaseModel):
     ewma_decay: float = Field(default=0.94, gt=0.5, lt=1.0, allow_inf_nan=False)
 
 
+class PortfolioWalkForwardRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    method: Literal["historical_mean", "ewma"] = "historical_mean"
+    training_window: int = Field(default=252, ge=20, le=1000)
+    test_window: int = Field(default=63, ge=5, le=252)
+    ewma_decay: float = Field(default=0.94, gt=0.5, lt=1.0, allow_inf_nan=False)
+
+
 class OptimizationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     expected_returns: dict[str, Annotated[float, Field(allow_inf_nan=False)]] = Field(min_length=1, max_length=30)
@@ -645,6 +653,50 @@ def walk_forward_forecast(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {
         "tenant_id": principal.tenant_id,
+        **result,
+        "execution": "disabled",
+    }
+
+
+@app.post("/v1/portfolios/{portfolio_id}/forecast/walk-forward")
+def portfolio_walk_forward_forecast(
+    portfolio_id: str,
+    request: PortfolioWalkForwardRequest,
+    principal: Principal = Depends(get_authorized_principal),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Evaluate forecasts on the portfolio's stored adjusted price history."""
+    required_observations = request.training_window + request.test_window + 1
+    history_limit = min(2000, max(252, required_observations))
+    try:
+        history = get_portfolio_price_history(
+            session,
+            tenant_id=principal.tenant_id,
+            subject=principal.subject,
+            portfolio_id=portfolio_id,
+            limit=history_limit,
+            minimum_observations=required_observations,
+        )
+        result = run_walk_forward_forecast(
+            history["prices"],
+            method=request.method,
+            training_window=request.training_window,
+            test_window=request.test_window,
+            ewma_decay=request.ewma_decay,
+        )
+    except ValueError as exc:
+        status_code = 404 if str(exc) == "portfolio not found" else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    return {
+        "tenant_id": principal.tenant_id,
+        "portfolio_id": portfolio_id,
+        "source_id": history["source_id"],
+        "history": {
+            "observations": history["observations"],
+            "start": history["start"],
+            "end": history["end"],
+            "symbols": history["symbols"],
+        },
         **result,
         "execution": "disabled",
     }
