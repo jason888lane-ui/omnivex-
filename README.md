@@ -41,7 +41,7 @@ Every private route requires an active database membership. Portfolio, audit, an
 ## Portfolio persistence foundation
 SQLAlchemy models and tenant-scoped repository functions are available for tenants, memberships, portfolios, portfolio positions, portfolio snapshots, audit events, and immutable market-data bars. See [persistence and tenant isolation](docs/persistence-and-tenancy.md).
 
-Local development defaults to SQLite. Production requires PostgreSQL, deployed schema and RLS policies, a dedicated application role, integration tests, and operational secret management.
+Local development defaults to SQLite. Production deployment templates are provided for Cloud Run, Cloud SQL, Secret Manager, Cloud Build, and Firebase Hosting, but have not been provisioned or executed. Production still requires PostgreSQL, deployed schema and RLS policies, separate migration/runtime roles, integration tests, and operational secret management. See [production deployment](docs/deployment.md).
 
 ## Current capabilities
 - Separate aggressive and passive strategy profiles.
@@ -66,7 +66,7 @@ Local development defaults to SQLite. Production requires PostgreSQL, deployed s
 - Automated Python tests and frontend production build in CI.
 
 ## Not yet implemented
-Alpaca credentials are not configured in the repository; licensed provider access and feed entitlements must be supplied by the operator. The adapter only calls market-data endpoints and does not use broker order routes. Persistent PostgreSQL deployment and RLS verification, forecasting and walk-forward model validation, broker integrations, CUDA-Q experiments, and production deployment infrastructure remain unfinished. The Alpaca adapter fetches market data only and cannot place trades.
+Alpaca credentials are not configured in the repository; licensed provider access and feed entitlements must be supplied by the operator. The adapter only calls market-data endpoints and does not use broker order routes. Cloud Run/Firebase resources have not been provisioned, PostgreSQL RLS has not been verified against a live restricted role, forecasting and walk-forward model validation remain unfinished, broker integrations are not implemented, and CUDA-Q experiments remain research-only. The Alpaca adapter fetches market data only and cannot place trades.
 
 ## Quantitative analytics and optimization
 See [quantitative analytics](docs/quantitative-analytics.md) for formulas, assumptions, and limitations. The optimizer requires independently sourced annualized expected returns and covariance. The backtester requires caller-supplied periodic returns and makes its cash-return assumption explicit. Neither invents market data or forecasts.
