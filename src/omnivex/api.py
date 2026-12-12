@@ -10,6 +10,7 @@ from typing import Annotated, Any, Literal
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from . import __version__
@@ -151,9 +152,26 @@ def get_authorized_principal(
     return principal
 
 
+@app.get("/health/live")
+def liveness() -> dict[str, str]:
+    """Process liveness probe; does not depend on external services."""
+    return {"system": "OMNIVEX", "status": "alive", "execution": "disabled"}
+
+
+@app.get("/health/ready")
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"system": "OMNIVEX", "status": "healthy", "execution": "disabled"}
+def readiness(session: Session = Depends(get_session)) -> dict[str, str]:
+    """Readiness probe that verifies the configured database is reachable."""
+    try:
+        session.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database is unavailable") from exc
+    return {
+        "system": "OMNIVEX",
+        "status": "healthy",
+        "database": "connected",
+        "execution": "disabled",
+    }
 
 
 @app.get("/strategies")
