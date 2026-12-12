@@ -861,3 +861,51 @@ def test_regular_member_cannot_anchor_merkle_root(monkeypatch):
         assert response.status_code == 403
     finally:
         clear_overrides()
+
+
+def test_walk_forward_forecast_endpoint_returns_out_of_sample_diagnostics():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    prices = [100.0]
+    for index in range(1, 81):
+        daily_return = 0.001 + (index % 5) * 0.0002
+        prices.append(prices[-1] * (1.0 + daily_return))
+    try:
+        response = client.post(
+            "/v1/forecast/walk-forward",
+            json={
+                "prices": {"AAA": prices},
+                "method": "historical_mean",
+                "training_window": 40,
+                "test_window": 10,
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["tenant_id"] == "tenant-alpha"
+        assert body["method"] == "historical_mean"
+        assert body["assets"]["AAA"]["observations"] == 10
+        assert body["aggregate"]["asset_observations"] == 10
+        assert body["execution"] == "disabled"
+        assert "out-of-sample" in body["methodology"]
+    finally:
+        clear_overrides()
+
+
+def test_walk_forward_forecast_endpoint_rejects_insufficient_history():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        response = client.post(
+            "/v1/forecast/walk-forward",
+            json={
+                "prices": {"AAA": [100.0] * 30},
+                "training_window": 40,
+                "test_window": 10,
+            },
+        )
+        assert response.status_code == 422
+    finally:
+        clear_overrides()
