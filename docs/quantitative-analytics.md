@@ -51,6 +51,51 @@ production-grade solver or walk-forward test set.
 
 Authenticated API route: `POST /v1/optimization/mean-variance`.
 
+## Walk-forward forecast evaluation
+
+`omnivex.walk_forward.run_walk_forward_forecast` evaluates simple one-step-ahead
+forecast baselines using a rolling, strictly historical training window. The
+authenticated API route is `POST /v1/forecast/walk-forward`.
+
+Supported methods:
+
+- `historical_mean`: arithmetic mean of the immediately preceding training window.
+- `ewma`: exponentially weighted mean, with the newest training observations
+  receiving the greatest weight.
+
+The final configured test window is held out for sequential evaluation. Before
+each forecast, the model sees only the preceding training window; after the
+realized return is observed, it may enter the next rolling window. No values from
+the test window are used to fit or tune the initial forecast.
+
+The response reports per-asset and equally pooled diagnostics:
+
+- Mean absolute error (MAE) and root mean squared error (RMSE).
+- Mean forecast error (signed bias).
+- Directional accuracy.
+- MAE and skill relative to a zero-return forecast benchmark.
+- Each one-step forecast paired with its realized return.
+
+Training windows range from 20 to 1,000 returns and test windows from 5 to 252
+returns. The default is 252 training observations and 21 out-of-sample
+observations. All input price series must be aligned, finite, and positive.
+
+This is a baseline evaluation harness, not an assertion that the historical mean
+or EWMA is predictive. It does not account for trading costs, market impact,
+execution, regime shifts, portfolio construction, or parameter-selection bias
+outside the fixed methods. The zero-return benchmark is a diagnostic, not a
+cash yield or investment strategy. A positive skill score is not evidence of
+future profitability. Further work requires longer rolling-origin tests,
+multiple market regimes, pre-registered model selection, benchmark comparisons,
+and stress testing.
+
+A portfolio-specific route, `POST /v1/portfolios/{portfolio_id}/forecast/walk-forward`,
+uses the tenant's stored split-and-dividend-adjusted daily price history. It requires
+at least the requested training and test window plus one initial price observation,
+and all portfolio symbols must share a consistent data source. This lets an
+authenticated portfolio owner run the diagnostic without copying price arrays
+into the request.
+
 ## Market-data validation, persistence, and Alpaca adapter
 
 `omnivex.market_data.validate_market_batch` validates OHLCV bars, timestamps,
@@ -142,7 +187,7 @@ a particular investor.
 
 1. Configure and validate the licensed market-data provider credentials and feed entitlement.
 2. Verify PostgreSQL migrations and RLS with a non-owner application role.
-3. Add independent model validation, walk-forward evaluation, and out-of-sample reports.
+3. Extend the baseline walk-forward harness with longer rolling-origin tests, regime segmentation, model-selection controls, and independent out-of-sample reports.
 4. Benchmark the optimizer and backtester against trusted independent reference implementations.
 5. Add operational monitoring, key rotation, rate limits, backups, and incident runbooks.
 6. Add corporate-action and FX handling before supporting multi-currency or adjusted-price valuation.

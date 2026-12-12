@@ -861,3 +861,116 @@ def test_regular_member_cannot_anchor_merkle_root(monkeypatch):
         assert response.status_code == 403
     finally:
         clear_overrides()
+
+
+def test_walk_forward_forecast_endpoint_returns_out_of_sample_diagnostics():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    prices = [100.0]
+    for index in range(1, 81):
+        daily_return = 0.001 + (index % 5) * 0.0002
+        prices.append(prices[-1] * (1.0 + daily_return))
+    try:
+        response = client.post(
+            "/v1/forecast/walk-forward",
+            json={
+                "prices": {"AAA": prices},
+                "method": "historical_mean",
+                "training_window": 40,
+                "test_window": 10,
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["tenant_id"] == "tenant-alpha"
+        assert body["method"] == "historical_mean"
+        assert body["assets"]["AAA"]["observations"] == 10
+        assert body["aggregate"]["asset_observations"] == 10
+        assert body["execution"] == "disabled"
+        assert "out-of-sample" in body["methodology"]
+    finally:
+        clear_overrides()
+
+
+def test_walk_forward_forecast_endpoint_rejects_insufficient_history():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        response = client.post(
+            "/v1/forecast/walk-forward",
+            json={
+                "prices": {"AAA": [100.0] * 30},
+                "training_window": 40,
+                "test_window": 10,
+            },
+        )
+        assert response.status_code == 422
+    finally:
+        clear_overrides()
+
+
+def test_portfolio_walk_forward_uses_tenant_scoped_adjusted_market_history():
+    factory = install_test_database()
+    seed_membership(factory)
+    install_principal()
+    try:
+        created = client.post(
+            "/v1/portfolios",
+            json={"name": "Forecast validation", "base_currency": "USD"},
+        )
+        assert created.status_code == 201
+        portfolio_id = created.json()["id"]
+        saved = client.put(
+            f"/v1/portfolios/{portfolio_id}/positions/AAA",
+            json={"quantity": 1, "average_cost": 100, "currency": "USD"},
+        )
+        assert saved.status_code == 200
+
+        now = datetime.now(timezone.utc)
+        base = now - timedelta(days=30)
+        bars = []
+        close = 100.0
+        for index in range(31):
+            if index:
+                close *= 1.0 + 0.001 + (index % 4) * 0.0001
+            bars.append({
+                "symbol": "AAA",
+                "timestamp": (base + timedelta(days=index)).isoformat(),
+                "interval": "1d",
+                "currency": "USD",
+                "adjustment": "split_and_dividend_adjusted",
+                "open": close,
+                "high": close * 1.01,
+                "low": close * 0.99,
+                "close": close,
+                "volume": 1000,
+            })
+        ingested = client.post(
+            "/v1/market-data/ingest",
+            json={
+                "source_id": "walk-forward-source",
+                "source_version": "test-v1",
+                "bars": bars,
+                "max_age_seconds": 86400,
+            },
+        )
+        assert ingested.status_code == 201
+
+        response = client.post(
+            f"/v1/portfolios/{portfolio_id}/forecast/walk-forward",
+            json={
+                "method": "ewma",
+                "training_window": 20,
+                "test_window": 5,
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["source_id"] == "walk-forward-source"
+        assert body["history"]["symbols"] == ["AAA"]
+        assert body["assets"]["AAA"]["observations"] == 5
+        assert body["execution"] == "disabled"
+    finally:
+        clear_overrides()

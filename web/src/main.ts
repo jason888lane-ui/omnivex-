@@ -504,6 +504,85 @@ async function loadPrivatePortfolios(): Promise<void> {
       recommendationActions.append(button);
     }
 
+    const walkForwardButton = document.createElement("button");
+    walkForwardButton.type = "button";
+    walkForwardButton.className = "account-button";
+    walkForwardButton.textContent = "RUN WALK-FORWARD VALIDATION";
+    const walkForwardPanel = document.createElement("div");
+    walkForwardPanel.className = "recommendation-panel";
+    walkForwardPanel.setAttribute("aria-live", "polite");
+    walkForwardButton.addEventListener("click", async () => {
+      const token = await getCurrentIdToken();
+      if (!token) {
+        portfolioMessage.textContent = "Sign in before running forecast validation.";
+        return;
+      }
+      walkForwardButton.disabled = true;
+      walkForwardPanel.textContent = "Evaluating rolling forecasts against held-out adjusted price history…";
+      try {
+        const response = await fetch(
+          apiUrl(`/v1/portfolios/${encodeURIComponent(portfolio.id)}/forecast/walk-forward`),
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+              Accept: "application/json"
+            },
+            body: JSON.stringify({
+              method: "historical_mean",
+              training_window: 252,
+              test_window: 21
+            })
+          }
+        );
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({})) as { detail?: string };
+          throw new Error(body.detail ?? `Walk-forward validation failed (${response.status}).`);
+        }
+        const data = await response.json() as {
+          method: string;
+          history: { observations: number; start: string; end: string; symbols: string[] };
+          aggregate: {
+            mean_absolute_error: number;
+            root_mean_squared_error: number;
+            directional_accuracy: number;
+            mae_skill_vs_zero_baseline: number | null;
+          };
+          assets: Record<string, {
+            mean_absolute_error: number;
+            root_mean_squared_error: number;
+            directional_accuracy: number;
+            mae_skill_vs_zero_baseline: number | null;
+          }>;
+        };
+        walkForwardPanel.replaceChildren();
+        const title = document.createElement("strong");
+        title.textContent = "WALK-FORWARD OUT-OF-SAMPLE RESULTS";
+        const context = document.createElement("p");
+        context.textContent = `${data.method.replaceAll("_", " ").toUpperCase()} · ${data.history.observations} aligned daily prices · ${data.history.start.slice(0, 10)} to ${data.history.end.slice(0, 10)} · 252-day training / 21-day test`;
+        const metrics = document.createElement("ul");
+        for (const [symbol, result] of Object.entries(data.assets)) {
+          const row = document.createElement("li");
+          const skill = result.mae_skill_vs_zero_baseline === null
+            ? "N/A"
+            : `${(result.mae_skill_vs_zero_baseline * 100).toFixed(1)}% vs zero baseline`;
+          row.textContent = `${symbol}: MAE ${(result.mean_absolute_error * 100).toFixed(3)}% · RMSE ${(result.root_mean_squared_error * 100).toFixed(3)}% · direction ${(result.directional_accuracy * 100).toFixed(1)}% · skill ${skill}`;
+          metrics.append(row);
+        }
+        const aggregate = document.createElement("p");
+        aggregate.textContent = `Combined: MAE ${(data.aggregate.mean_absolute_error * 100).toFixed(3)}% · RMSE ${(data.aggregate.root_mean_squared_error * 100).toFixed(3)}% · directional accuracy ${(data.aggregate.directional_accuracy * 100).toFixed(1)}%`;
+        const disclaimer = document.createElement("p");
+        disclaimer.textContent = "Historical-mean baseline only. Diagnostic, not a buy/sell signal or evidence of future profitability. No orders submitted.";
+        walkForwardPanel.append(title, context, metrics, aggregate, disclaimer);
+      } catch (error) {
+        walkForwardPanel.textContent = error instanceof Error ? error.message : "Walk-forward validation failed.";
+      } finally {
+        walkForwardButton.disabled = false;
+      }
+    });
+    recommendationActions.append(walkForwardButton);
+
     const positionsHeading = document.createElement("span");
     positionsHeading.className = "positions-heading";
     positionsHeading.textContent = "POSITIONS";
@@ -560,7 +639,7 @@ async function loadPrivatePortfolios(): Promise<void> {
       }
     });
 
-    item.append(heading, positionForm, syncButton, recommendationActions, recommendationPanel, positionsHeading, positionsList, valuationText);
+    item.append(heading, positionForm, syncButton, recommendationActions, recommendationPanel, walkForwardPanel, positionsHeading, positionsList, valuationText);
     portfolioList.append(item);
     void loadPortfolioDetails(portfolio.id, positionsList, valuationText).catch(error => {
       valuationText.textContent = error instanceof Error ? error.message : "Unable to load portfolio valuation.";

@@ -53,6 +53,7 @@ Local development defaults to SQLite. Production deployment templates are provid
 - Separate aggressive and passive research recommendations using aligned adjusted price histories, constrained mean-variance optimization, SENTINEL checks, and audit snapshots.
 - SHA-256 Merkle roots and inclusion proofs for bounded tenant audit snapshots, with optional owner-only create-once Google Cloud Storage anchoring.
 - Historical analytics from caller-supplied aligned price series.
+- Rolling one-step-ahead walk-forward forecast diagnostics using historical-mean and EWMA baselines, with MAE/RMSE, directional accuracy, and zero-return benchmark comparison.
 - Annualized return and volatility, Sharpe ratio, drawdown, covariance, and correlation.
 - Historical 95% VaR and CVaR/expected shortfall when at least 20 return observations are available.
 - Long-only mean-variance optimizer with covariance symmetry/PSD validation, asset caps, and minimum cash reserve.
@@ -66,7 +67,7 @@ Local development defaults to SQLite. Production deployment templates are provid
 - Automated Python tests and frontend production build in CI.
 
 ## Not yet implemented
-Alpaca credentials are not configured in the repository; licensed provider access and feed entitlements must be supplied by the operator. The adapter only calls market-data endpoints and does not use broker order routes. Cloud Run/Firebase resources have not been provisioned, PostgreSQL RLS has not been verified against a live restricted role, forecasting and walk-forward model validation remain unfinished, broker integrations are not implemented, and CUDA-Q experiments remain research-only. The Alpaca adapter fetches market data only and cannot place trades.
+Alpaca credentials are not configured in the repository; licensed provider access and feed entitlements must be supplied by the operator. The adapter only calls market-data endpoints and does not use broker order routes. Cloud Run/Firebase resources have not been provisioned, PostgreSQL RLS has not been verified against a live restricted role, advanced forecasting models, regime-aware validation, and longer multi-period out-of-sample evaluation remain unfinished; the current walk-forward endpoint evaluates simple historical-mean and EWMA baselines, broker integrations are not implemented, and CUDA-Q experiments remain research-only. The Alpaca adapter fetches market data only and cannot place trades.
 
 ## Quantitative analytics and optimization
 See [quantitative analytics](docs/quantitative-analytics.md) for formulas, assumptions, and limitations. The optimizer requires independently sourced annualized expected returns and covariance. The backtester requires caller-supplied periodic returns and makes its cash-return assumption explicit. Neither invents market data or forecasts.

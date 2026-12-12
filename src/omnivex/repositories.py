@@ -564,8 +564,8 @@ def get_portfolio_price_history(
     require_active_membership(session, tenant_id, subject)
     if not 252 <= limit <= 2000:
         raise ValueError("history limit must be between 252 and 2000")
-    if minimum_observations < 252 or minimum_observations > limit:
-        raise ValueError("minimum observations must be between 252 and the history limit")
+    if minimum_observations < 20 or minimum_observations > limit:
+        raise ValueError("minimum observations must be between 20 and the history limit")
 
     portfolio = session.scalar(
         select(Portfolio).where(
