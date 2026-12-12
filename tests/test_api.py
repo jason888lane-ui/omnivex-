@@ -403,8 +403,9 @@ def test_market_data_ingest_rejects_duplicate_observations():
     seed_membership(factory)
     install_principal()
     try:
-        first = client.post("/v1/market-data/ingest", json=market_data_payload())
-        second = client.post("/v1/market-data/ingest", json=market_data_payload())
+        payload = market_data_payload()
+        first = client.post("/v1/market-data/ingest", json=payload)
+        second = client.post("/v1/market-data/ingest", json=payload)
 
         assert first.status_code == 201
         assert second.status_code == 409
