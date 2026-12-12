@@ -47,6 +47,7 @@ from .repositories import (
     upsert_portfolio_position,
 )
 from .risk import DEFAULT_LIMITS, evaluate_allocation
+from .stress import run_stress_scenarios
 from .walk_forward import run_walk_forward_forecast
 
 app = FastAPI(
@@ -79,6 +80,14 @@ class AnalyticsRequest(BaseModel):
     weights: dict[str, float] = Field(min_length=1, max_length=30)
     cash_weight: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
     annual_risk_free_rate: float = Field(default=0.0, ge=-0.99, le=1.0, allow_inf_nan=False)
+
+
+class StressTestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    weights: dict[str, Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]] = Field(min_length=1, max_length=30)
+    cash_weight: float = Field(default=0.0, ge=0, le=1, allow_inf_nan=False)
+    initial_nav: float = Field(default=100000.0, gt=0, allow_inf_nan=False)
+    scenarios: dict[str, dict[str, Annotated[float, Field(gt=-1, le=5, allow_inf_nan=False)]]] | None = Field(default=None, max_length=20)
 
 
 class WalkForwardForecastRequest(BaseModel):
@@ -615,6 +624,24 @@ def audit_event_merkle_proof(
         "proof": proofs[index],
         "externally_anchored": False,
     }
+
+
+@app.post("/v1/risk/stress-test")
+def portfolio_stress_test(
+    request: StressTestRequest,
+    principal: Principal = Depends(get_authorized_principal),
+) -> dict:
+    """Run deterministic what-if scenarios for an authenticated tenant."""
+    try:
+        result = run_stress_scenarios(
+            request.weights,
+            cash_weight=request.cash_weight,
+            initial_nav=request.initial_nav,
+            scenarios=request.scenarios,
+        )
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"tenant_id": principal.tenant_id, **result}
 
 
 @app.post("/v1/analytics/historical")
