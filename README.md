@@ -76,3 +76,4 @@ Historical tail-risk measures and backtest results are research statistics, not 
 
 ## Investment disclaimer
 OMNIVEX does not guarantee profits, returns, or capital preservation. Historical performance and research allocations do not establish future results. This software is not yet authorized for live trading.
+\n\n## Portfolio stress scenarios\n\nDeterministic what-if testing is available at `POST /v1/risk/stress-test`. See [the stress-testing methodology](docs/stress-testing.md). These scenarios are not forecasts and cannot bound actual losses. Live trading remains disabled.\n
