@@ -107,7 +107,7 @@ def validate_runtime_role(connection: psycopg.Connection, role_name: str) -> str
         JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
         WHERE namespace.nspname = 'public'
           AND relation.relkind IN ('r', 'p')
-          AND relation.relname = ANY(%s)
+          AND relation.relname::text = ANY(%s)
           AND pg_has_role(%s, relation.relowner, 'MEMBER')
         LIMIT 1
         """,
