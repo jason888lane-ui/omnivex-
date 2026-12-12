@@ -21,6 +21,7 @@ from .backtest import backtest_result_dict, run_fixed_allocation_backtest
 from .database import get_session
 from .market_data import validate_market_batch
 from .models import Allocation, PortfolioSnapshot
+from .module_registry import module_inventory
 from .merkle import audit_event_payload, build_merkle_proofs
 from .merkle_anchor import AnchorNotConfiguredError, AnchorWriteError, GCSMerkleAnchor
 from .optimizer import optimize_mean_variance, optimization_result_dict
@@ -190,6 +191,12 @@ def readiness(session: Session = Depends(get_session)) -> dict[str, str]:
         "database": "connected",
         "execution": "disabled",
     }
+
+
+@app.get("/v1/system/modules")
+def system_modules() -> dict[str, Any]:
+    """Expose the public capability inventory and fail-closed execution state."""
+    return module_inventory()
 
 
 @app.get("/strategies")
