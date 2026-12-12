@@ -1,0 +1,9 @@
+{
+  "name": "omnivex",
+  "deploy": {
+    "install": "npm install --prefix web --no-audit --no-fund",
+    "build": "npm run build --prefix web",
+    "output_directory": "web/dist"
+  },
+  "spa_fallback": "/index.html"
+}
